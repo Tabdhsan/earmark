@@ -1,0 +1,10 @@
+node_modules
+dist
+dev-dist
+tsconfig.tsbuildinfo
+_pt.mjs
+*.local
+.DS_Store
+npm-debug.log*
+.env
+.env.*
