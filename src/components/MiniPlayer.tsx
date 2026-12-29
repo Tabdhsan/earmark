@@ -1,10 +1,12 @@
 import { usePlayer } from '../player/PlayerContext'
 import { coverUrl } from '../lib/api'
+import { useHaptic } from '../lib/haptics'
 import { Play, Pause, Book } from './icons'
 import { useState } from 'react'
 
 export default function MiniPlayer({ onOpen }: { onOpen: () => void }) {
   const p = usePlayer()
+  const tap = useHaptic('light')
   const [failed, setFailed] = useState(false)
   if (!p.item) return null
   const m = p.item.media.metadata
@@ -29,7 +31,7 @@ export default function MiniPlayer({ onOpen }: { onOpen: () => void }) {
               </p>
             </div>
           </button>
-          <button onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Play'}
+          <button ref={tap} onClick={p.toggle} aria-label={p.playing ? 'Pause' : 'Play'}
             className="w-10 h-10 rounded-full grid place-items-center shrink-0 no-tap-highlight text-[#0b0f17]"
             style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}>
             {p.playing ? <Pause size={20} /> : <Play size={20} className="ml-0.5" />}

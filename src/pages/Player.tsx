@@ -3,6 +3,7 @@ import { usePlayer } from '../player/PlayerContext'
 import { chapterTicks } from '../lib/audio'
 import { coverUrl, createBookmark } from '../lib/api'
 import { fmtTime, fmtDuration } from '../lib/format'
+import { useHaptic } from '../lib/haptics'
 import {
   ChevronDown, Play, Pause, Back, Fwd, PrevCh, NextCh,
   ListIcon, Moon, Gauge, Book, Bookmark
@@ -13,6 +14,7 @@ type Sheet = null | 'chapters' | 'speed' | 'sleep' | 'skip'
 export default function Player({ onClose, variant = 'overlay' }: { onClose?: () => void; variant?: 'overlay' | 'pane' }) {
   const p = usePlayer()
   const isPane = variant === 'pane'
+  const tap = useHaptic('light')
   const [sheet, setSheet] = useState<Sheet>(null)
   const [scrub, setScrub] = useState<number | null>(null)
   const [coverFailed, setCoverFailed] = useState(false)
@@ -90,16 +92,16 @@ export default function Player({ onClose, variant = 'overlay' }: { onClose?: () 
 
       {/* transport */}
       <div className="px-6 mt-2 flex items-center justify-between">
-        <button onClick={p.prevChapter} className="p-2 no-tap-highlight" aria-label="Previous chapter"><PrevCh size={24} /></button>
-        <button onClick={() => p.skip(-p.skipBack)} className="p-2 no-tap-highlight" aria-label="Skip back"><Back size={34} label={String(p.skipBack)} /></button>
-        <button onClick={p.toggle}
+        <button ref={tap} onClick={p.prevChapter} className="p-2 no-tap-highlight" aria-label="Previous chapter"><PrevCh size={24} /></button>
+        <button ref={tap} onClick={() => p.skip(-p.skipBack)} className="p-2 no-tap-highlight" aria-label="Skip back"><Back size={34} label={String(p.skipBack)} /></button>
+        <button ref={tap} onClick={p.toggle}
           className="w-[72px] h-[72px] rounded-full grid place-items-center text-[#0b0f17] shadow-xl no-tap-highlight active:scale-95 transition-transform"
           style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
           aria-label={p.playing ? 'Pause' : 'Play'}>
           {p.playing ? <Pause size={34} /> : <Play size={34} className="ml-0.5" />}
         </button>
-        <button onClick={() => p.skip(p.skipFwd)} className="p-2 no-tap-highlight" aria-label="Skip forward"><Fwd size={34} label={String(p.skipFwd)} /></button>
-        <button onClick={p.nextChapter} className="p-2 no-tap-highlight" aria-label="Next chapter"><NextCh size={24} /></button>
+        <button ref={tap} onClick={() => p.skip(p.skipFwd)} className="p-2 no-tap-highlight" aria-label="Skip forward"><Fwd size={34} label={String(p.skipFwd)} /></button>
+        <button ref={tap} onClick={p.nextChapter} className="p-2 no-tap-highlight" aria-label="Next chapter"><NextCh size={24} /></button>
       </div>
 
       {/* bottom tools */}
@@ -181,13 +183,14 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
 
 function ChaptersSheet({ onClose }: { onClose: () => void }) {
   const p = usePlayer()
+  const tap = useHaptic('light')
   return (
     <Sheet title="Chapters" onClose={onClose}>
       {p.chapters.map((c, i) => {
         const active = i === p.currentChapter
         const len = (c.end || (p.chapters[i + 1]?.start ?? p.duration)) - c.start
         return (
-          <button key={c.id} onClick={() => { p.jumpToChapter(i); onClose() }}
+          <button key={c.id} ref={tap} onClick={() => { p.jumpToChapter(i); onClose() }}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left no-tap-highlight active:bg-black/20"
             style={{ background: active ? 'color-mix(in srgb, var(--accent) 18%, transparent)' : 'transparent' }}>
             <span className="truncate pr-3 text-sm" style={{ color: active ? 'var(--accent)' : 'var(--text)' }}>{c.title}</span>
@@ -201,19 +204,20 @@ function ChaptersSheet({ onClose }: { onClose: () => void }) {
 
 function SpeedSheet({ onClose }: { onClose: () => void }) {
   const p = usePlayer()
+  const tap = useHaptic('light')
   const presets = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
   const dec = () => p.setRate(Math.max(0.5, +(p.rate - 0.1).toFixed(2)))
   const inc = () => p.setRate(Math.min(3, +(p.rate + 0.1).toFixed(2)))
   return (
     <Sheet title="Playback speed" onClose={onClose}>
       <div className="flex items-center justify-center gap-6 py-3">
-        <button onClick={dec} className="w-11 h-11 rounded-full text-2xl grid place-items-center no-tap-highlight" style={{ background: 'var(--bg-elev2)' }}>−</button>
+        <button ref={tap} onClick={dec} className="w-11 h-11 rounded-full text-2xl grid place-items-center no-tap-highlight" style={{ background: 'var(--bg-elev2)' }}>−</button>
         <span className="text-3xl font-bold tabular-nums w-24 text-center">{p.rate.toFixed(2)}x</span>
-        <button onClick={inc} className="w-11 h-11 rounded-full text-2xl grid place-items-center no-tap-highlight" style={{ background: 'var(--bg-elev2)' }}>+</button>
+        <button ref={tap} onClick={inc} className="w-11 h-11 rounded-full text-2xl grid place-items-center no-tap-highlight" style={{ background: 'var(--bg-elev2)' }}>+</button>
       </div>
       <div className="grid grid-cols-4 gap-2 px-2">
         {presets.map((s) => (
-          <button key={s} onClick={() => p.setRate(s)}
+          <button key={s} ref={tap} onClick={() => p.setRate(s)}
             className="py-2 rounded-lg text-sm font-medium no-tap-highlight"
             style={{ background: Math.abs(p.rate - s) < 0.001 ? 'var(--accent)' : 'var(--bg-elev2)', color: Math.abs(p.rate - s) < 0.001 ? '#0b0f17' : 'var(--text)' }}>
             {s}x
@@ -285,8 +289,9 @@ function SleepSheet({ onClose }: { onClose: () => void }) {
 }
 
 function SleepBtn({ label, active, onClick, wide }: { label: string; active: boolean; onClick: () => void; wide?: boolean }) {
+  const tap = useHaptic('light')
   return (
-    <button onClick={onClick}
+    <button ref={tap} onClick={onClick}
       className={`py-3 rounded-xl text-sm font-medium no-tap-highlight ${wide ? 'w-full' : ''}`}
       style={{ background: active ? 'var(--accent)' : 'var(--bg-elev2)', color: active ? '#0b0f17' : 'var(--text)' }}>
       {label}
