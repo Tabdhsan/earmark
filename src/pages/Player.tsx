@@ -8,7 +8,7 @@ import {
   ListIcon, Moon, Gauge, Book, Bookmark
 } from '../components/icons'
 
-type Sheet = null | 'chapters' | 'speed' | 'sleep'
+type Sheet = null | 'chapters' | 'speed' | 'sleep' | 'skip'
 
 export default function Player({ onClose }: { onClose: () => void }) {
   const p = usePlayer()
@@ -98,9 +98,10 @@ export default function Player({ onClose }: { onClose: () => void }) {
       </div>
 
       {/* bottom tools */}
-      <div className="px-6 mt-4 flex items-center justify-around">
+      <div className="px-4 mt-4 flex items-center justify-around">
         <Tool icon={<Gauge size={20} />} label={`${p.rate}x`} onClick={() => setSheet('speed')} />
         <Tool icon={<Moon size={20} />} label={sleepLabel(p.sleep)} active={p.sleep.kind !== 'off'} onClick={() => setSheet('sleep')} />
+        <Tool icon={<Back size={20} label="" />} label="Skip" onClick={() => setSheet('skip')} />
         <Tool icon={<ListIcon size={20} />} label="Chapters" onClick={() => setSheet('chapters')} />
       </div>
 
@@ -114,6 +115,7 @@ export default function Player({ onClose }: { onClose: () => void }) {
       {sheet === 'chapters' && <ChaptersSheet onClose={() => setSheet(null)} />}
       {sheet === 'speed' && <SpeedSheet onClose={() => setSheet(null)} />}
       {sheet === 'sleep' && <SleepSheet onClose={() => setSheet(null)} />}
+      {sheet === 'skip' && <SkipSheet onClose={() => setSheet(null)} />}
     </div>
   )
 }
@@ -214,6 +216,41 @@ function SpeedSheet({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <p className="text-xs text-center mt-3" style={{ color: 'var(--text-dim)' }}>Remembered per book</p>
+    </Sheet>
+  )
+}
+
+function SkipSheet({ onClose }: { onClose: () => void }) {
+  const p = usePlayer()
+  const opts = [10, 15, 30]
+  return (
+    <Sheet title="Skip intervals" onClose={onClose}>
+      <div className="px-2 py-1 space-y-4">
+        <div>
+          <p className="text-xs mb-1.5 ml-1" style={{ color: 'var(--text-dim)' }}>Skip back</p>
+          <div className="grid grid-cols-3 gap-2">
+            {opts.map((s) => (
+              <button key={s} onClick={() => p.setSkip(s, p.skipFwd)}
+                className="py-2.5 rounded-lg text-sm font-medium no-tap-highlight"
+                style={{ background: p.skipBack === s ? 'var(--accent)' : 'var(--bg-elev2)', color: p.skipBack === s ? '#0b0f17' : 'var(--text)' }}>
+                {s}s
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="text-xs mb-1.5 ml-1" style={{ color: 'var(--text-dim)' }}>Skip forward</p>
+          <div className="grid grid-cols-3 gap-2">
+            {opts.map((s) => (
+              <button key={s} onClick={() => p.setSkip(p.skipBack, s)}
+                className="py-2.5 rounded-lg text-sm font-medium no-tap-highlight"
+                style={{ background: p.skipFwd === s ? 'var(--accent)' : 'var(--bg-elev2)', color: p.skipFwd === s ? '#0b0f17' : 'var(--text)' }}>
+                {s}s
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
     </Sheet>
   )
 }
