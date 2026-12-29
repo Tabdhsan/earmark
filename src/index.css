@@ -26,6 +26,60 @@ body {
 /* Safe-area helpers for iOS standalone PWA */
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+.pl-safe { padding-left: env(safe-area-inset-left); }
+.pr-safe { padding-right: env(safe-area-inset-right); }
+.px-safe { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+/* ------------------------------------------------------------------ *
+ * Responsive / foldable layout
+ * Single breakpoint at 700px (mirrors Salvo's isWide). We react to the
+ * available width, never to a hardcoded Duo pixel size.
+ * ------------------------------------------------------------------ */
+:root {
+  --content-narrow: 640px;
+  --content-wide: 1200px;
+  --seam-gap: 24px; /* default gutter between the two panes */
+}
+
+/* Foldable seam awareness (CSS Viewport Segments). When the browser exposes
+ * two side-by-side segments, align the two-pane gutter to the physical seam so
+ * content doesn't fall under the fold. Any unsupported env() makes the calc
+ * invalid and the rule is ignored — graceful fallback to the 24px default. */
+@media (horizontal-viewport-segments: 2) {
+  :root {
+    /* seam width = left edge of right segment − right edge of left segment */
+    --seam-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+  }
+  /* Let the left pane match the physical left segment's width when known. */
+  .two-pane {
+    grid-template-columns: env(viewport-segment-width 0 0) 1fr;
+  }
+}
+
+/* Folded across a horizontal seam (segments stacked): keep content clear of the
+ * seam by nudging the lower content below the fold. */
+@media (vertical-viewport-segments: 2) {
+  .seam-pad-bottom { padding-bottom: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 12px); }
+}
+
+.content-narrow { width: 100%; max-width: var(--content-narrow); margin-inline: auto; }
+.content-wide { width: 100%; max-width: var(--content-wide); margin-inline: auto; }
+
+/* Narrow by default, widens at the 700px breakpoint. Self-contained so it never
+ * depends on utility source order. */
+.content-shell { width: 100%; max-width: var(--content-narrow); margin-inline: auto; }
+@media (min-width: 700px) { .content-shell { max-width: var(--content-wide); } }
+
+/* Library grid: 2 cols narrow, more columns once wide. */
+.lib-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .lib-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1040px) { .lib-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+.two-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--seam-gap);
+}
 
 /* Range input styled as a book scrubber */
 input[type='range'].scrubber {

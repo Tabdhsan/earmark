@@ -10,8 +10,9 @@ import {
 
 type Sheet = null | 'chapters' | 'speed' | 'sleep' | 'skip'
 
-export default function Player({ onClose }: { onClose: () => void }) {
+export default function Player({ onClose, variant = 'overlay' }: { onClose?: () => void; variant?: 'overlay' | 'pane' }) {
   const p = usePlayer()
+  const isPane = variant === 'pane'
   const [sheet, setSheet] = useState<Sheet>(null)
   const [scrub, setScrub] = useState<number | null>(null)
   const [coverFailed, setCoverFailed] = useState(false)
@@ -36,13 +37,17 @@ export default function Player({ onClose }: { onClose: () => void }) {
   if (!p.item) return null
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col pt-safe pb-safe"
+    <div className={`flex flex-col pb-safe ${isPane ? 'h-full pt-safe' : 'fixed inset-0 z-40 pt-safe'}`}
       style={{ background: 'radial-gradient(120% 80% at 50% 0%, #1a2334 0%, var(--bg) 60%)' }}>
       {/* header */}
       <div className="flex items-center justify-between px-4 py-3">
-        <button onClick={onClose} className="p-1.5 no-tap-highlight" style={{ color: 'var(--text-dim)' }}>
-          <ChevronDown size={26} />
-        </button>
+        {isPane ? (
+          <span className="p-1.5 w-[38px]" aria-hidden />
+        ) : (
+          <button onClick={onClose} className="p-1.5 no-tap-highlight" style={{ color: 'var(--text-dim)' }} aria-label="Close player">
+            <ChevronDown size={26} />
+          </button>
+        )}
         <p className="text-xs font-medium uppercase tracking-wide truncate max-w-[60%] text-center" style={{ color: 'var(--text-dim)' }}>
           {m?.title}
         </p>

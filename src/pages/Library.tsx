@@ -50,7 +50,8 @@ export default function Library({ onOpenBook }: { onOpenBook: (id: string) => vo
   }, [libId])
 
   return (
-    <div className="min-h-full pt-safe pb-28">
+    <div className="min-h-full pt-safe pb-28 px-safe">
+     <div className="content-shell">
       <header className="sticky top-0 z-10 px-4 pt-3 pb-3 flex items-center justify-between"
         style={{ background: 'color-mix(in srgb, var(--bg) 85%, transparent)', backdropFilter: 'blur(12px)' }}>
         <div>
@@ -81,7 +82,7 @@ export default function Library({ onOpenBook }: { onOpenBook: (id: string) => vo
       {loading && <Grid.Skeleton />}
 
       {!loading && !error && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 px-4 pt-2">
+        <div className="lib-grid gap-4 px-4 pt-2">
           {items.map((it) => {
             const p = progress[it.id]
             return (
@@ -105,6 +106,7 @@ export default function Library({ onOpenBook }: { onOpenBook: (id: string) => vo
           })}
         </div>
       )}
+     </div>
     </div>
   )
 }
@@ -127,8 +129,8 @@ function Cover({ item }: { item: AbsLibraryItem }) {
 const Grid = {
   Skeleton() {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 px-4 pt-2">
-        {Array.from({ length: 9 }).map((_, i) => (
+      <div className="lib-grid gap-4 px-4 pt-2 content-shell">
+        {Array.from({ length: 12 }).map((_, i) => (
           <div key={i}>
             <div className="aspect-square rounded-xl animate-pulse" style={{ background: 'var(--bg-elev)' }} />
             <div className="h-3 mt-2 rounded animate-pulse w-3/4" style={{ background: 'var(--bg-elev)' }} />
