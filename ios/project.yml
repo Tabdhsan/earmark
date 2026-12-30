@@ -35,6 +35,7 @@ targets:
         UISupportedInterfaceOrientations:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
         UIBackgroundModes: [audio]
+        LinearAPIKey: $(LINEAR_API_KEY)
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
   EarmarkTests:

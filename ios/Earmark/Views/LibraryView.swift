@@ -9,6 +9,7 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var loading = true
     @State private var error: String?
+    @State private var showFeedback = false
 
     private var filtered: [AbsLibraryItem] {
         guard !query.isEmpty else { return items }
@@ -55,6 +56,10 @@ struct LibraryView: View {
             .navigationDestination(for: AbsLibraryItem.self) { BookDetailView(book: $0, progress: progress[$0.id]) }
             .refreshable { await load() }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showFeedback = true } label: { Image(systemName: "bubble.left.and.text.bubble.right") }
+                        .accessibilityLabel("Feedback")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         if libraries.count > 1 {
@@ -65,6 +70,9 @@ struct LibraryView: View {
                         Button("Sign out", role: .destructive) { session.signOut() }
                     } label: { Image(systemName: "person.crop.circle") }
                 }
+            }
+            .sheet(isPresented: $showFeedback) {
+                FeedbackSheet(context: "\(Int(UIScreen.main.bounds.width))×\(Int(UIScreen.main.bounds.height)) pt")
             }
             .task { await load() }
             .onChange(of: selected) { _, _ in Task { await loadItems() } }
