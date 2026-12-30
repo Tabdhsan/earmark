@@ -11,19 +11,26 @@ struct PlayerView: View {
 
     var body: some View {
         if let book = player.item {
-            VStack(spacing: 18) {
-                Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: 5).padding(.top, 8)
-                Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
-                VStack(spacing: 4) {
-                    Text(player.currentChapter?.title ?? book.title).font(.headline).lineLimit(1)
-                    Text(book.title + (book.author.isEmpty ? "" : " · \(book.author)"))
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            GeometryReader { g in
+                let wide = g.size.width > 600 && g.size.width > g.size.height
+                VStack(spacing: 18) {
+                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: 5).padding(.top, 8)
+                    if wide {
+                        // Unfolded / landscape: cover on the left, controls on the right.
+                        HStack(alignment: .center, spacing: 32) {
+                            Cover(id: book.id).frame(maxWidth: min(g.size.height * 0.7, g.size.width * 0.4))
+                                .shadow(radius: 16, y: 8)
+                            VStack(spacing: 18) { titles(book); controls }.frame(maxWidth: 520)
+                        }
+                        .frame(maxHeight: .infinity)
+                    } else {
+                        Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
+                        titles(book)
+                        controls
+                        Spacer(minLength: 0)
+                    }
                 }
-                scrubber
-                transport
-                VolumeRow().padding(.horizontal, 4)
-                bottomBar
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 24)
             .sheet(isPresented: $showChapters) { ChapterList() }
@@ -34,6 +41,21 @@ struct PlayerView: View {
         } else {
             ContentUnavailableView("Nothing playing", systemImage: "headphones")
         }
+    }
+
+    private func titles(_ book: AbsLibraryItem) -> some View {
+        VStack(spacing: 4) {
+            Text(player.currentChapter?.title ?? book.title).font(.headline).lineLimit(1)
+            Text(book.title + (book.author.isEmpty ? "" : " · \(book.author)"))
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        scrubber
+        transport
+        VolumeRow().padding(.horizontal, 4)
+        bottomBar
     }
 
     // Scrubs within the current chapter when there are chapters, else the whole book.
