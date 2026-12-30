@@ -18,7 +18,7 @@ permissions:
 jobs:
   build-test:
     name: Build and test (simulator)
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults: { run: { working-directory: ios } }
     steps:
@@ -37,7 +37,7 @@ jobs:
     name: Upload to TestFlight
     needs: build-test
     if: github.event_name != 'pull_request'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
     defaults: { run: { working-directory: ios } }
     env:
