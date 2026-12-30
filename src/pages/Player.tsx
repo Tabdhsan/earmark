@@ -6,12 +6,16 @@ import { fmtTime, fmtDuration } from '../lib/format'
 import { useHaptic } from '../lib/haptics'
 import {
   ChevronDown, Play, Pause, Back, Fwd, PrevCh, NextCh,
-  ListIcon, Moon, Gauge, Book, Bookmark
+  ListIcon, Moon, Gauge, Book, Bookmark, SpeechBubble
 } from '../components/icons'
 
 type Sheet = null | 'chapters' | 'speed' | 'sleep' | 'skip'
 
-export default function Player({ onClose, variant = 'overlay' }: { onClose?: () => void; variant?: 'overlay' | 'pane' }) {
+export default function Player({ onClose, onFeedback, variant = 'overlay' }: {
+  onClose?: () => void
+  onFeedback: () => void
+  variant?: 'overlay' | 'pane'
+}) {
   const p = usePlayer()
   const isPane = variant === 'pane'
   const tap = useHaptic('light')
@@ -44,18 +48,23 @@ export default function Player({ onClose, variant = 'overlay' }: { onClose?: () 
       {/* header */}
       <div className="flex items-center justify-between px-4 py-3">
         {isPane ? (
-          <span className="p-1.5 w-[38px]" aria-hidden />
+          <span className="w-[68px]" aria-hidden />
         ) : (
-          <button onClick={onClose} className="p-1.5 no-tap-highlight" style={{ color: 'var(--text-dim)' }} aria-label="Close player">
+          <button onClick={onClose} className="p-1.5 w-[68px] no-tap-highlight" style={{ color: 'var(--text-dim)' }} aria-label="Close player">
             <ChevronDown size={26} />
           </button>
         )}
-        <p className="text-xs font-medium uppercase tracking-wide truncate max-w-[60%] text-center" style={{ color: 'var(--text-dim)' }}>
+        <p className="text-xs font-medium uppercase tracking-wide truncate min-w-0 flex-1 px-2 text-center" style={{ color: 'var(--text-dim)' }}>
           {m?.title}
         </p>
-        <button onClick={bookmark} className="p-1.5 no-tap-highlight" style={{ color: 'var(--text-dim)' }} aria-label="Bookmark">
-          <Bookmark size={22} />
-        </button>
+        <div className="flex items-center">
+          <button ref={tap} onClick={onFeedback} className="p-1.5 no-tap-highlight" style={{ color: 'var(--text-dim)' }} aria-label="Send feedback">
+            <SpeechBubble size={22} />
+          </button>
+          <button onClick={bookmark} className="p-1.5 no-tap-highlight" style={{ color: 'var(--text-dim)' }} aria-label="Bookmark">
+            <Bookmark size={22} />
+          </button>
+        </div>
       </div>
 
       {/* cover */}

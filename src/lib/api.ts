@@ -148,6 +148,34 @@ export async function createBookmark(id: string, time: number, title: string): P
   })
 }
 
+export interface FeedbackContext {
+  version: string
+  screen: string
+  viewport: string
+  book?: string
+  position?: string
+}
+
+/** Files a Linear ticket through Earmark's own server. Returns its identifier, e.g. "PLA-123". */
+export async function sendFeedback(message: string, context: FeedbackContext): Promise<string> {
+  // Not req(): that signs the user out on a 401, and shows JSON errors raw.
+  let res: Response
+  try {
+    res = await fetch('/earmark/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ message, context })
+    })
+  } catch {
+    throw new ApiError("Couldn't reach the server. Check your connection and try again.", 0)
+  }
+  const body = (await res.json().catch(() => null)) as { identifier?: string; error?: string } | null
+  if (!res.ok || !body?.identifier) {
+    throw new ApiError(body?.error || `Couldn't send feedback (${res.status}).`, res.status)
+  }
+  return body.identifier
+}
+
 export function coverUrl(id: string): string {
   return `/api/items/${id}/cover${tokenQS()}`
 }
