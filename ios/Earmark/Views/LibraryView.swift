@@ -72,7 +72,7 @@ struct LibraryView: View {
                 }
             }
             .sheet(isPresented: $showFeedback) {
-                FeedbackSheet(context: "\(Int(UIScreen.main.bounds.width))×\(Int(UIScreen.main.bounds.height)) pt")
+                FeedbackSheet(screen: "library").environmentObject(session)
             }
             .task { await load() }
             .onChange(of: selected) { _, _ in Task { await loadItems() } }

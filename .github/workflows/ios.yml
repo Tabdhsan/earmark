@@ -45,7 +45,6 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Skip until signing secrets exist
@@ -64,7 +63,7 @@ jobs:
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           xcodebuild archive -project Earmark.xcodeproj -scheme Earmark -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Earmark.xcarchive" DEVELOPMENT_TEAM="$TEAM_ID" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" LINEAR_API_KEY="$LINEAR_API_KEY" "${AUTH[@]}" | tail -20
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" "${AUTH[@]}" | tail -20
           echo "--- Info.plist layout keys in the archive ---"
           plutil -p "$RUNNER_TEMP/Earmark.xcarchive/Products/Applications/Earmark.app/Info.plist" | grep -E -A6 "UILaunchScreen|UISupportedInterfaceOrientations|UIDeviceFamily|MinimumOSVersion" || true
           cat > "$RUNNER_TEMP/export.plist" <<PLIST

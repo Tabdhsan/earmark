@@ -7,6 +7,8 @@ const LINEAR_URL = 'https://api.linear.app/graphql'
 const TEAM_ID = '5a45843c-574a-4a91-8118-f5c22553b3a0' // Platform (PLA)
 const PROJECT_ID = '013e26b7-27a2-4745-b13a-a1295ee196d4' // Earmark
 const REPO_LABEL_ID = '4ad7bb7e-a03c-4030-9c37-1f4813e7d187' // Repo: Earmark
+const AGENT_READY_LABEL_ID = 'a7cda70d-8260-49b6-9d9a-5a315c907de3' // agent-ready
+const TODO_STATE_ID = 'dcc65778-4f85-4b76-86bc-0b1c97aa09eb' // PLA Todo: the dispatcher's queue
 
 const MAX_MESSAGE = 5000
 const MAX_TITLE = 70
@@ -76,7 +78,15 @@ async function createIssue(apiKey, title, description) {
       body: JSON.stringify({
         query: ISSUE_CREATE,
         variables: {
-          input: { teamId: TEAM_ID, projectId: PROJECT_ID, labelIds: [REPO_LABEL_ID], title, description }
+          input: {
+            teamId: TEAM_ID,
+            projectId: PROJECT_ID,
+            // agent-ready + Todo: the Linear dispatcher starts an agent on it. Tabish reviews the PR.
+            labelIds: [REPO_LABEL_ID, AGENT_READY_LABEL_ID],
+            stateId: TODO_STATE_ID,
+            title,
+            description
+          }
         }
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS)
