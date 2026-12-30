@@ -7,6 +7,7 @@ import Library from './pages/Library'
 import BookDetail from './pages/BookDetail'
 import Player from './pages/Player'
 import MiniPlayer from './components/MiniPlayer'
+import FeedbackSheet from './components/FeedbackSheet'
 import { Book } from './components/icons'
 
 type Screen = { name: 'library' } | { name: 'detail'; itemId: string }
@@ -17,6 +18,7 @@ function Shell() {
   const isWide = useIsWide()
   const [screen, setScreen] = useState<Screen>({ name: 'library' })
   const [playerOpen, setPlayerOpen] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
 
   if (!booted) {
     return (
@@ -27,6 +29,30 @@ function Shell() {
   }
 
   if (!user) return <Login />
+
+  const screenName = !isWide && player.ready && playerOpen
+    ? 'player'
+    : screen.name === 'detail' ? `detail/${screen.itemId}` : 'library'
+
+  return (
+    <>
+      <Screens isWide={isWide} screen={screen} setScreen={setScreen}
+        playerOpen={playerOpen} setPlayerOpen={setPlayerOpen} onFeedback={() => setFeedbackOpen(true)} />
+      {/* Stays mounted while closed, so a draft or a send in progress survives closing it. */}
+      <FeedbackSheet open={feedbackOpen} screen={screenName} onClose={() => setFeedbackOpen(false)} />
+    </>
+  )
+}
+
+function Screens({ isWide, screen, setScreen, playerOpen, setPlayerOpen, onFeedback }: {
+  isWide: boolean
+  screen: Screen
+  setScreen: (s: Screen) => void
+  playerOpen: boolean
+  setPlayerOpen: (open: boolean) => void
+  onFeedback: () => void
+}) {
+  const player = usePlayer()
 
   // ---- WIDE (>=700px): two-column where it helps (Duo unfolded, tablets, landscape)
   if (isWide) {
@@ -41,7 +67,7 @@ function Shell() {
             />
           </div>
           <div className="overflow-hidden h-[100dvh]" style={{ borderLeft: '1px solid var(--border)' }}>
-            {player.ready ? <Player variant="pane" /> : <EmptyPlayerPane />}
+            {player.ready ? <Player variant="pane" onFeedback={onFeedback} /> : <EmptyPlayerPane />}
           </div>
         </div>
       )
@@ -49,7 +75,7 @@ function Shell() {
     // wide library
     return (
       <>
-        <Library onOpenBook={(id) => setScreen({ name: 'detail', itemId: id })} />
+        <Library onOpenBook={(id) => setScreen({ name: 'detail', itemId: id })} onFeedback={onFeedback} />
         {player.ready && player.item && (
           <MiniPlayer onOpen={() => setScreen({ name: 'detail', itemId: player.item!.id })} />
         )}
@@ -61,7 +87,7 @@ function Shell() {
   return (
     <>
       {screen.name === 'library' && (
-        <Library onOpenBook={(id) => setScreen({ name: 'detail', itemId: id })} />
+        <Library onOpenBook={(id) => setScreen({ name: 'detail', itemId: id })} onFeedback={onFeedback} />
       )}
       {screen.name === 'detail' && (
         <BookDetail
@@ -72,7 +98,7 @@ function Shell() {
       )}
 
       {player.ready && !playerOpen && <MiniPlayer onOpen={() => setPlayerOpen(true)} />}
-      {player.ready && playerOpen && <Player variant="overlay" onClose={() => setPlayerOpen(false)} />}
+      {player.ready && playerOpen && <Player variant="overlay" onClose={() => setPlayerOpen(false)} onFeedback={onFeedback} />}
     </>
   )
 }

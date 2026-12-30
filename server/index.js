@@ -7,6 +7,7 @@ import { createProxyMiddleware } from 'http-proxy-middleware'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import fs from 'node:fs'
+import { feedbackRouter } from './feedback.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DIST = join(__dirname, '..', 'dist')
@@ -19,6 +20,13 @@ app.disable('x-powered-by')
 
 // Health check for container orchestration.
 app.get('/healthz', (_req, res) => res.json({ ok: true, abs: ABS_BASE_URL }))
+
+// In-app feedback → Linear. Earmark's own route, so it sits outside ABS_PREFIXES
+// and goes before the proxy and the SPA fallback.
+app.use('/earmark/feedback', feedbackRouter({
+  absBaseUrl: ABS_BASE_URL,
+  linearApiKey: process.env.LINEAR_API_KEY
+}))
 
 // Reverse proxy to Audiobookshelf. We mount at the ROOT and select routes with
 // `pathFilter` (NOT app.use('/api', ...)): mounting on a path makes Express strip

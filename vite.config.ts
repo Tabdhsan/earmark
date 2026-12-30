@@ -2,8 +2,13 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import pkg from './package.json'
 
 export default defineConfig({
+  define: {
+    // Shown in feedback tickets. The build time tells deploys of the same version apart.
+    __APP_BUILD__: JSON.stringify(`${pkg.version} (built ${new Date().toISOString().slice(0, 16)}Z)`)
+  },
   plugins: [
     react(),
     tailwindcss(),

@@ -3,10 +3,15 @@ import * as api from '../lib/api'
 import type { AbsLibrary, AbsLibraryItem, AbsMediaProgress } from '../lib/types'
 import { useAuth } from '../auth/AuthContext'
 import { pct } from '../lib/format'
-import { LogOut, Book } from '../components/icons'
+import { useHaptic } from '../lib/haptics'
+import { LogOut, Book, SpeechBubble } from '../components/icons'
 
-export default function Library({ onOpenBook }: { onOpenBook: (id: string) => void }) {
+export default function Library({ onOpenBook, onFeedback }: {
+  onOpenBook: (id: string) => void
+  onFeedback: () => void
+}) {
   const { user, logout } = useAuth()
+  const tap = useHaptic('light')
   const [libraries, setLibraries] = useState<AbsLibrary[]>([])
   const [libId, setLibId] = useState<string | null>(null)
   const [items, setItems] = useState<AbsLibraryItem[]>([])
@@ -60,10 +65,16 @@ export default function Library({ onOpenBook }: { onOpenBook: (id: string) => vo
             {user?.username ? `${user.username} · ` : ''}{items.length} book{items.length === 1 ? '' : 's'}
           </p>
         </div>
-        <button onClick={logout} aria-label="Sign out"
-          className="p-2 rounded-lg no-tap-highlight" style={{ color: 'var(--text-dim)' }}>
-          <LogOut size={20} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button ref={tap} onClick={onFeedback} aria-label="Send feedback"
+            className="p-2 rounded-lg no-tap-highlight" style={{ color: 'var(--text-dim)' }}>
+            <SpeechBubble size={20} />
+          </button>
+          <button onClick={logout} aria-label="Sign out"
+            className="p-2 rounded-lg no-tap-highlight" style={{ color: 'var(--text-dim)' }}>
+            <LogOut size={20} />
+          </button>
+        </div>
       </header>
 
       {libraries.length > 1 && (

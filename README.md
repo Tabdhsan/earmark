@@ -36,6 +36,11 @@ and chapters (which are global time ranges) line up correctly.
 | -------------- | ------------------------------ | ------------------------------------ |
 | `ABS_BASE_URL` | `http://100.96.209.127:13378`  | The Audiobookshelf server to proxy.  |
 | `PORT`         | `8080`                         | Port Earmark listens on.             |
+| `LINEAR_API_KEY` | _(unset)_                    | Optional. Linear API key for the in-app feedback button, which files a ticket in the Earmark project. Without it, feedback is off: the sheet opens, but sending shows an error. |
+
+The Linear key stays on the server; the browser only calls Earmark's own
+`POST /earmark/feedback`. That route lives in the Express server, so it isn't
+available under `npm run dev`.
 
 No secrets are baked in — login is interactive and the session lives in the
 browser's `localStorage`.
@@ -58,7 +63,7 @@ PORT=8080 ABS_BASE_URL=http://100.96.209.127:13378 npm start
 ## Test
 
 ```bash
-npm test           # vitest — global-position-across-files + chapter math
+npm test           # vitest — global-position-across-files + chapter math, feedback route
 ```
 
 ## Docker
