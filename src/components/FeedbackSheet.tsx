@@ -6,6 +6,13 @@ import { usePlayer } from '../player/PlayerContext'
 
 type Status = { kind: 'idle' } | { kind: 'sending' } | { kind: 'sent'; identifier: string } | { kind: 'error'; message: string }
 
+// The draft is stored so it survives a reload, or signing in again after the session expires.
+const DRAFT_KEY = 'earmark.feedbackDraft'
+
+function readDraft(): string {
+  try { return localStorage.getItem(DRAFT_KEY) || '' } catch { return '' }
+}
+
 export default function FeedbackSheet({ open, screen, onClose }: {
   open: boolean
   screen: string
@@ -13,10 +20,15 @@ export default function FeedbackSheet({ open, screen, onClose }: {
 }) {
   const player = usePlayer()
   const tap = useHaptic('light')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(readDraft)
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const sending = status.kind === 'sending'
   const sent = status.kind === 'sent'
+
+  function changeText(t: string) {
+    setText(t)
+    try { localStorage.setItem(DRAFT_KEY, t) } catch { /* ignore */ }
+  }
 
   async function send() {
     setStatus({ kind: 'sending' })
@@ -30,9 +42,9 @@ export default function FeedbackSheet({ open, screen, onClose }: {
           position: fmtTime(player.position)
         })
       })
-      setText('')
+      changeText('')
       setStatus({ kind: 'sent', identifier })
-      haptic('light')
+      haptic('light') // Android only; on iOS the buzz comes from the tap on Send
     } catch (e) {
       setStatus({ kind: 'error', message: e instanceof Error ? e.message : "Couldn't send feedback." })
     }
@@ -61,7 +73,8 @@ export default function FeedbackSheet({ open, screen, onClose }: {
             <button ref={tap} onClick={send} disabled={sending || !text.trim()}
               className="justify-self-end px-4 py-1.5 rounded-full text-sm font-semibold no-tap-highlight text-[#0b0f17] disabled:opacity-40"
               style={{ background: 'var(--accent)' }}>
-              {sending ? 'Sending…' : 'Send'}
+              {/* The span keeps React from wiping the iOS haptic overlay when the label changes. */}
+              <span>{sending ? 'Sending…' : 'Send'}</span>
             </button>
           )}
         </div>
@@ -74,7 +87,7 @@ export default function FeedbackSheet({ open, screen, onClose }: {
             <>
               {/* text-base: iOS zooms the page into inputs smaller than 16px. */}
               <textarea autoFocus rows={5} value={text} readOnly={sending} aria-label="Your feedback"
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => changeText(e.target.value)}
                 placeholder="What's broken or what would you change? The first line becomes the ticket title."
                 className="block w-full resize-none rounded-xl p-3 text-base outline-none"
                 style={{ background: 'var(--bg-elev2)', border: '1px solid var(--border)' }} />

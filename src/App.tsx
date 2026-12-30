@@ -38,7 +38,7 @@ function Shell() {
     <>
       <Screens isWide={isWide} screen={screen} setScreen={setScreen}
         playerOpen={playerOpen} setPlayerOpen={setPlayerOpen} onFeedback={() => setFeedbackOpen(true)} />
-      {/* Stays mounted while closed, so a draft or a send in progress survives closing it. */}
+      {/* Stays mounted while closed, so a send in progress survives closing it. */}
       <FeedbackSheet open={feedbackOpen} screen={screenName} onClose={() => setFeedbackOpen(false)} />
     </>
   )

@@ -121,8 +121,11 @@ describe('POST /earmark/feedback', () => {
     expect((await send({ message: 'Hi' })).status).toBe(401)
   })
 
-  it('returns 502, not 401, when ABS is down', async () => {
-    absReply = () => { throw new TypeError('fetch failed') }
+  it.each([
+    ['is down', () => { throw new TypeError('fetch failed') }],
+    ['is rate limiting', () => json(429, {})]
+  ])('returns 502, not 401, when ABS %s', async (_name, reply) => {
+    absReply = reply
     await start()
     const res = await send({ message: 'Hi' })
     expect(res.status).toBe(502)
@@ -158,16 +161,16 @@ describe('POST /earmark/feedback', () => {
   })
 
   it.each([
-    ['GraphQL errors', () => json(200, { errors: [{ message: 'nope' }] })],
-    ['success: false', () => json(200, { data: { issueCreate: { success: false, issue: null } } })],
-    ['a non-JSON reply', () => new Response('<html>', { status: 503 })],
-    ['a network failure', () => { throw new TypeError('fetch failed') }]
-  ])('returns 502 when Linear answers with %s', async (_name, reply) => {
+    ['GraphQL errors', () => json(200, { errors: [{ message: 'nope' }] }), /didn't accept/],
+    ['success: false', () => json(200, { data: { issueCreate: { success: false, issue: null } } }), /didn't accept/],
+    ['a non-JSON reply', () => new Response('<html>', { status: 503 }), /may exist already/],
+    ['a network failure', () => { throw new TypeError('fetch failed') }, /may exist already/]
+  ])('returns 502 when Linear answers with %s', async (_name, reply, error) => {
     linearReply = reply
     await start()
     const res = await send({ message: 'Hi' })
     expect(res.status).toBe(502)
-    expect((await res.json()).error).toMatch(/linear/i)
+    expect((await res.json()).error).toMatch(error)
   })
 })
 

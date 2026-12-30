@@ -59,17 +59,18 @@ async function checkSignedIn(absBaseUrl, authorization) {
     await res.body?.cancel()
   } catch (e) {
     console.error('[earmark] feedback: ABS sign-in check failed:', e.message)
-    status = 502
   }
-  if (status >= 500) throw new FeedbackError(502, "Couldn't reach Audiobookshelf to check your sign-in. Try again.")
-  if (status !== 200) throw signedOut
+  if (status === 200) return
+  if (status === 401 || status === 403 || (status >= 300 && status < 400)) throw signedOut
+  if (status) console.error(`[earmark] feedback: ABS sign-in check returned HTTP ${status}`)
+  throw new FeedbackError(502, "Couldn't check your sign-in with Audiobookshelf. Try again in a moment.")
 }
 
 /** Creates the issue and returns its identifier, e.g. "PLA-123". */
 async function createIssue(apiKey, title, description) {
-  let detail
+  let res, body
   try {
-    const res = await fetch(LINEAR_URL, {
+    res = await fetch(LINEAR_URL, {
       method: 'POST',
       headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -80,15 +81,15 @@ async function createIssue(apiKey, title, description) {
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS)
     })
-    const body = await res.json()
-    const identifier = body.data?.issueCreate?.issue?.identifier
-    if (identifier) return identifier
-    detail = `HTTP ${res.status} ${body.errors?.[0]?.message ?? 'no issue returned'}`
+    body = await res.json()
   } catch (e) {
-    detail = e.message
+    console.error('[earmark] feedback: no usable reply from Linear:', e.message)
+    throw new FeedbackError(502, "Linear didn't confirm the ticket. It may exist already, so check before sending again.")
   }
-  console.error('[earmark] feedback: Linear issueCreate failed:', detail)
-  throw new FeedbackError(502, "Linear didn't confirm the ticket. Try again in a moment.")
+  const identifier = body?.data?.issueCreate?.issue?.identifier
+  if (identifier) return identifier
+  console.error(`[earmark] feedback: Linear refused the issue: HTTP ${res.status} ${body?.errors?.[0]?.message ?? ''}`)
+  throw new FeedbackError(502, "Linear didn't accept the ticket. Try again later.")
 }
 
 /** POST / {message, context} → {identifier}, or {error} with a 4xx/5xx status. */
