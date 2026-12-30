@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    DEVELOPMENT_TEAM: "$(EARMARK_TEAM_ID)"
+    DEVELOPMENT_TEAM: G4Z3D226FA  # BitByteCo LLC paid team (same as Salvo)
 targets:
   Earmark:
     type: application
