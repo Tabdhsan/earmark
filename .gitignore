@@ -8,3 +8,7 @@ _pt.mjs
 npm-debug.log*
 .env
 .env.*
+
+# iOS (XcodeGen output)
+ios/Earmark.xcodeproj/
+ios/build/

@@ -1,0 +1,49 @@
+import SwiftUI
+
+@main
+struct EarmarkApp: App {
+    @StateObject private var session = Session()
+    @StateObject private var player = Player()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(session)
+                .environmentObject(player)
+                .tint(Theme.accent)
+                .task { await session.restore() }
+                .onChange(of: phase) { _, p in
+                    if p == .background { Task { await player.saveNow() } }
+                }
+        }
+    }
+}
+
+enum Theme {
+    static let accent = Color(red: 0.93, green: 0.45, blue: 0.27)
+}
+
+struct RootView: View {
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var player: Player
+    @State private var showPlayer = false
+
+    var body: some View {
+        Group {
+            if session.restoring {
+                ProgressView()
+            } else if session.user == nil {
+                LoginView()
+            } else {
+                LibraryView()
+                    .safeAreaInset(edge: .bottom) {
+                        if player.item != nil {
+                            MiniPlayer { showPlayer = true }
+                        }
+                    }
+                    .sheet(isPresented: $showPlayer) { PlayerView() }
+            }
+        }
+    }
+}
