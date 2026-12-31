@@ -25,4 +25,4 @@ cd ios && xcodegen generate && open Earmark.xcodeproj
 
 Signing is automatic. Xcode creates the certificate and profile through the API key. The app record (bundle ID `com.bitbyteco.earmark`) has to be created once in App Store Connect by hand.
 
-Unit tests cover `BookMath`, the global-position math across audio files and chapters, a port of `src/lib/audio.ts`.
+Unit tests cover `BookMath`, the global-position math across audio files and chapters, a port of `src/lib/audio.ts`. `PlayerTests` runs `Player` against a stubbed ABS API (resume, open at a chapter, switch books).
