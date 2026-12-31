@@ -14,33 +14,41 @@ struct PlayerView: View {
     var body: some View {
         if let book = player.item {
             GeometryReader { g in
-                let wide = g.size.width > 600 && g.size.width > g.size.height
+                let arrangement = WideLayout.player(in: g.size, hasChapters: !player.chapters.isEmpty)
                 VStack(spacing: 18) {
                     Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: 5).padding(.top, 8)
-                    if wide {
-                        // Unfolded / landscape: cover on the left, controls on the right.
-                        HStack(alignment: .center, spacing: 32) {
-                            Cover(id: book.id).frame(maxWidth: min(g.size.height * 0.7, g.size.width * 0.4))
-                                .shadow(radius: 16, y: 8)
-                            // Scrolls only when the controls don't fit (a phone in landscape).
-                            ViewThatFits(in: .vertical) {
-                                wideControls(book)
-                                ScrollView { wideControls(book) }
-                            }
-                            .frame(maxWidth: 520)
+                    switch arrangement {
+                    case .stacked:
+                        column(book, chapterButtons: true).padding(.horizontal, 24)
+                    case .coverBeside:
+                        coverBeside(book, in: g.size, spacing: 18, chapterButtons: true)
+                    case .chaptersBeside:
+                        HStack(spacing: WideLayout.gap) {
+                            column(book, chapterButtons: false).padding(.leading, 24)
+                                .frame(width: WideLayout.firstHalf(of: g.size.width, before: g.safeAreaInsets.leading, after: g.safeAreaInsets.trailing))
+                            ChapterPanel().padding(.trailing, 16)
                         }
-                        .frame(maxHeight: .infinity)
-                    } else {
-                        Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
-                        titles(book)
-                        controls
-                        // Lowest priority, so the cover gets the free height before the spacer does.
-                        Spacer(minLength: 0).layoutPriority(-1)
+                        .padding(.bottom, 16)
+                    case .chaptersBelow:
+                        // The first half also holds the drag handle: 13 pt and the 18 pt under it.
+                        let top = max(0, WideLayout.firstHalf(of: g.size.height, before: g.safeAreaInsets.top, after: g.safeAreaInsets.bottom) - 31)
+                        VStack(spacing: WideLayout.gap) {
+                            // Tighter than elsewhere, so the controls fit in half the height.
+                            coverBeside(book, in: CGSize(width: g.size.width, height: top), spacing: 10, chapterButtons: false)
+                                .frame(height: top)
+                            ChapterPanel().padding(.horizontal, 16)
+                        }
+                        .padding(.bottom, 16)
                     }
                 }
                 .frame(maxWidth: .infinity)
+                .onChange(of: arrangement) { _, new in
+                    // Folding or unfolding swaps the controls: drop a half-done drag, and close the
+                    // chapter sheet once the list is on screen anyway.
+                    chapterScrub = nil
+                    if new.showsChapters { showChapters = false }
+                }
             }
-            .padding(.horizontal, 24)
             .sheet(isPresented: $showChapters) { ChapterList() }
             .sheet(isPresented: $showSettings) { SkipSettings().presentationDetents([.medium]) }
             .alert("Playback problem", isPresented: Binding(get: { player.error != nil }, set: { if !$0 { player.error = nil } })) {
@@ -51,13 +59,41 @@ struct PlayerView: View {
         }
     }
 
-    private func wideControls(_ book: AbsLibraryItem) -> some View {
-        VStack(spacing: 18) { titles(book); controls }
+    /// Everything in one column.
+    private func column(_ book: AbsLibraryItem, chapterButtons: Bool) -> some View {
+        VStack(spacing: 18) {
+            Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
+            titles(book, chapterButton: chapterButtons)
+            controls(chapterButton: chapterButtons)
+            // Lowest priority, so the cover gets the free height before the spacer does.
+            Spacer(minLength: 0).layoutPriority(-1)
+        }
     }
 
-    private func titles(_ book: AbsLibraryItem) -> some View {
+    /// Cover on the left, controls on the right.
+    private func coverBeside(_ book: AbsLibraryItem, in size: CGSize, spacing: CGFloat, chapterButtons: Bool) -> some View {
+        let stack = VStack(spacing: spacing) {
+            titles(book, chapterButton: chapterButtons)
+            controls(chapterButton: chapterButtons)
+        }
+        return HStack(alignment: .center, spacing: 32) {
+            Cover(id: book.id).frame(maxWidth: min(size.height * 0.7, size.width * 0.36))
+                .shadow(radius: 16, y: 8)
+            // Scrolls only when the controls don't fit (a phone in landscape).
+            ViewThatFits(in: .vertical) {
+                stack
+                ScrollView { stack }
+            }
+            .frame(maxWidth: 520)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// `chapterButton` is off when the chapter list is already on screen.
+    private func titles(_ book: AbsLibraryItem, chapterButton: Bool) -> some View {
         VStack(spacing: 4) {
-            if let chapter = shownChapter {
+            if let chapter = shownChapter, chapterButton {
                 Button { openChapters() } label: {
                     HStack(spacing: 6) {
                         Text(chapter.title).lineLimit(1)
@@ -68,18 +104,18 @@ struct PlayerView: View {
                 .foregroundStyle(.primary)
                 .accessibilityHint("Shows all chapters")
             } else {
-                Text(book.title).font(.headline).lineLimit(1)
+                Text(shownChapter?.title ?? book.title).font(.headline).lineLimit(1)
             }
             Text(book.title + (book.author.isEmpty ? "" : " · \(book.author)"))
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
-    @ViewBuilder private var controls: some View {
+    @ViewBuilder private func controls(chapterButton: Bool) -> some View {
         scrubbers
         transport
         VolumeRow().padding(.horizontal, 4)
-        bottomBar
+        bottomBar(chapterButton: chapterButton)
     }
 
     // MARK: Scrubbing
@@ -169,7 +205,7 @@ struct PlayerView: View {
         return Image(systemName: name).font(.title)
     }
 
-    private var bottomBar: some View {
+    private func bottomBar(chapterButton: Bool) -> some View {
         HStack {
             Menu {
                 ForEach(rates, id: \.self) { r in
@@ -187,8 +223,10 @@ struct PlayerView: View {
                 }
             } label: { pill(sleepLabel, "moon.zzz") }
             Spacer()
-            Button { openChapters() } label: { pill("Chapters", "list.bullet") }.disabled(player.chapters.isEmpty)
-            Spacer()
+            if chapterButton {
+                Button { openChapters() } label: { pill("Chapters", "list.bullet") }.disabled(player.chapters.isEmpty)
+                Spacer()
+            }
             Button { showSettings = true } label: { Image(systemName: "gearshape") }
         }
         .font(.subheadline)

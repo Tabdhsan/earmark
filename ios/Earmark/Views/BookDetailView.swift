@@ -25,7 +25,7 @@ struct BookDetailView: View {
             } else {
                 ScrollView {
                     VStack(spacing: 16) { about; chapterSection }
-                        .frame(maxWidth: 560).padding().frame(maxWidth: .infinity)
+                        .frame(maxWidth: WideLayout.fitsHalvesStacked(g.size) ? 560 : .infinity).padding().frame(maxWidth: .infinity)
                 }
             }
         }
