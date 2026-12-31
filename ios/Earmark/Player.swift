@@ -87,7 +87,7 @@ final class Player: ObservableObject {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
             try AVAudioSession.sharedInstance().setActive(true)
             loadArtwork(api.coverURL(full.id))
-            seek(to: 0)
+            seek(to: start ?? resume)
             play()
         } catch {
             self.error = error.localizedDescription
