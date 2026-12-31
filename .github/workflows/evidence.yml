@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { device: 'iPhone 18 Pro', test: testRegular, code: before, n: 1 }
-          - { device: 'iPhone 18 Pro', test: testRegular, code: after, n: 1 }
-          - { device: 'iPhone 18 Pro', test: testRegular, code: after, n: 2 }
+          - { device: any, test: testRegular, code: before, n: 1 }
+          - { device: any, test: testRegular, code: after, n: 1 }
+          - { device: any, test: testRegular, code: after, n: 2 }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
