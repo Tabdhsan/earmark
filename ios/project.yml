@@ -46,7 +46,23 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  EarmarkUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [evidence/UITests]
+    dependencies:
+      - target: Earmark
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
+  EarmarkUI:
+    build:
+      targets:
+        Earmark: all
+        EarmarkUITests: [test]
+    test:
+      targets: [EarmarkUITests]
   Earmark:
     build:
       targets:
