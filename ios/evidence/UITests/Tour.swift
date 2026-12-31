@@ -103,4 +103,23 @@ final class Tour: XCTestCase {
         shot("7-settings"); fold(0); shot("8-folded-from-settings")
         XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists, "player still open after turning")
     }
+
+    /// Signs in and out five times and counts how often the first tap on Sign in is lost.
+    func testLogin() {
+        app.launchArguments = ["-earmark.server", "http://127.0.0.1:13999"]
+        app.launch()
+        for round in 1...5 {
+            let user = app.textFields["Username"]
+            guard user.waitForExistence(timeout: 20) else { return XCTFail("no login screen in round \(round)") }
+            user.tap(); user.typeText("tester\n")
+            print("NOTE round \(round) keyboard=\(app.keyboards.count) button=\(app.buttons["Sign in"].frame)")
+            app.buttons["Sign in"].tap()
+            var ok = app.staticTexts["All books"].waitForExistence(timeout: 12)
+            print("NOTE round \(round) first tap \(ok ? "worked" : "LOST")")
+            if !ok { app.buttons["Sign in"].tap(); ok = app.staticTexts["All books"].waitForExistence(timeout: 20) }
+            XCTAssertTrue(ok)
+            let menu = app.navigationBars.buttons.allElementsBoundByIndex.last ?? app.buttons.firstMatch
+            menu.tap(); app.buttons["Sign out"].firstMatch.tap()
+        }
+    }
 }

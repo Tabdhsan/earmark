@@ -13,9 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { device: any, test: testRegular, code: before, n: 1 }
-          - { device: any, test: testRegular, code: after, n: 1 }
-          - { device: any, test: testRegular, code: after, n: 2 }
+          - { device: any, test: testLogin, code: before, n: 1 }
+          - { device: any, test: testLogin, code: before, n: 2 }
+          - { device: any, test: testLogin, code: after, n: 1 }
+          - { device: any, test: testLogin, code: after, n: 2 }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
