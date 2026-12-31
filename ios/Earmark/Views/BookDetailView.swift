@@ -6,6 +6,11 @@ struct BookDetailView: View {
     let book: AbsLibraryItem
     let progress: AbsMediaProgress?
 
+    // The library list doesn't include chapters, so this screen fetches the full book.
+    @State private var full: AbsLibraryItem?
+    @State private var chaptersFailed = false
+
+    private var chapters: [AbsChapter] { full?.media.chapters ?? [] }
     private var isCurrent: Bool { player.item?.id == book.id }
 
     var body: some View {
@@ -20,12 +25,14 @@ struct BookDetailView: View {
                     }
                 }
                 Button {
+                    Haptics.press()
                     if isCurrent { player.toggle() } else { Task { await player.open(book, api: session.api) } }
                 } label: {
                     Label(buttonTitle, systemImage: isCurrent && player.playing ? "pause.fill" : "play.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(player.loading)
                 if let d = book.media.duration {
                     Text(BookMath.format(d) + " total").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -33,10 +40,56 @@ struct BookDetailView: View {
                     Text(desc.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression))
                         .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 }
+                chapterSection
             }
             .padding()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .task { await loadChapters() }
+        .alert("Couldn't play this book", isPresented: Binding(get: { player.error != nil }, set: { if !$0 { player.error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(player.error ?? "") }
+    }
+
+    @ViewBuilder private var chapterSection: some View {
+        if chaptersFailed {
+            Button("Couldn't load chapters. Try again") { Task { await loadChapters() } }.font(.footnote)
+        } else if full == nil {
+            ProgressView().padding(.top, 8)
+        } else if !chapters.isEmpty {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text(chapters.count == 1 ? "1 chapter" : "\(chapters.count) chapters").font(.title3.bold()).padding(.bottom, 6)
+                ForEach(Array(chapters.enumerated()), id: \.offset) { i, c in
+                    if i > 0 { Divider() }
+                    ChapterRow(number: i + 1, chapter: c,
+                               length: BookMath.chapterEnd(chapters, i, total: full?.media.duration ?? c.start) - c.start,
+                               isCurrent: isCurrent && i == player.chapterIndex) { play(from: c) }
+                        .padding(.vertical, 10)
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(player.loading)
+        }
+    }
+
+    private func play(from chapter: AbsChapter) {
+        if isCurrent {
+            player.seek(to: chapter.start)
+            player.play()
+        } else {
+            Task { await player.open(book, api: session.api, at: chapter.start) }
+        }
+    }
+
+    private func loadChapters() async {
+        guard full == nil else { return }
+        do {
+            chaptersFailed = false
+            full = try await session.api.item(book.id)
+        } catch {
+            // Leaving the screen cancels the request; that isn't a failure.
+            chaptersFailed = !Task.isCancelled
+        }
     }
 
     private var buttonTitle: String {

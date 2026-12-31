@@ -5,7 +5,8 @@ A native SwiftUI version of Earmark, the Audiobookshelf player. It talks straigh
 What it adds over the PWA:
 - **Volume:** the system volume slider in the player (`MPVolumeView`), plus an AirPlay and Bluetooth output picker.
 - **Playback:** background audio, plus lock-screen and Control Center controls with skip intervals.
-- **Player features:** speed per book, sleep timer (minutes or end of chapter), a chapter list and chapter-scoped scrubbing.
+- **Player features:** speed per book, sleep timer (minutes or end of chapter), a chapter list (on the book page and in the player), a slider for the current chapter and a whole-book bar with chapter marks.
+- **Haptics:** on player controls, chapter jumps and chapter marks while scrubbing (`Haptics.swift`). Only for touches in the app, never for lock-screen controls.
 - **Progress:** synced to ABS every 15 seconds and on pause or background.
 
 ## Build
@@ -24,4 +25,4 @@ cd ios && xcodegen generate && open Earmark.xcodeproj
 
 Signing is automatic. Xcode creates the certificate and profile through the API key. The app record (bundle ID `com.bitbyteco.earmark`) has to be created once in App Store Connect by hand.
 
-Unit tests cover `BookMath`, the global-position math across audio files and chapters, a port of `src/lib/audio.ts`.
+Unit tests cover `BookMath`, the global-position math across audio files and chapters, a port of `src/lib/audio.ts`. `PlayerTests` runs `Player` against a stubbed ABS API (resume, open at a chapter, switch books).

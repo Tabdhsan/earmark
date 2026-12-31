@@ -59,6 +59,24 @@ enum BookMath {
         return global >= chapters[chapters.count - 1].start ? chapters.count - 1 : -1
     }
 
+    /// Where chapter `i` ends. A missing end (0) falls back to the next chapter's start, or the book's end.
+    static func chapterEnd(_ chapters: [AbsChapter], _ i: Int, total: Double) -> Double {
+        if chapters[i].end > 0 { return chapters[i].end }
+        return i + 1 < chapters.count ? chapters[i + 1].start : total
+    }
+
+    /// Chapter starts as fractions 0..1 of the book, without marks at the very start or end.
+    static func chapterTicks(_ chapters: [AbsChapter], total: Double) -> [Double] {
+        guard total > 0 else { return [] }
+        return chapters.map { $0.start / total }.filter { $0 > 0 && $0 < 1 }
+    }
+
+    /// Position after dragging a whole-book bar of `width` points by `dragged` points, kept inside the book.
+    static func scrub(from start: Double, dragged: Double, width: Double, total: Double) -> Double {
+        guard width > 0 else { return start }
+        return min(max(0, start + dragged / width * total), total)
+    }
+
     static func format(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "0:00" }
         let s = Int(max(0, seconds))
