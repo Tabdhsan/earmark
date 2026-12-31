@@ -81,11 +81,12 @@ describe('POST /earmark/feedback', () => {
     const { query, variables } = JSON.parse(init.body)
     expect(query).toContain('issueCreate')
     expect(query).not.toContain('too small')
-    // Exact match: also proves no state and no agent-ready label are set.
+    // Exact match: Repo + agent-ready labels and Todo, so the dispatcher picks it up.
     expect(variables.input).toEqual({
       teamId: '5a45843c-574a-4a91-8118-f5c22553b3a0',
       projectId: '013e26b7-27a2-4745-b13a-a1295ee196d4',
-      labelIds: ['4ad7bb7e-a03c-4030-9c37-1f4813e7d187'],
+      labelIds: ['4ad7bb7e-a03c-4030-9c37-1f4813e7d187', 'a7cda70d-8260-49b6-9d9a-5a315c907de3'],
+      stateId: 'dcc65778-4f85-4b76-86bc-0b1c97aa09eb',
       title: 'Skip button is "too small"',
       description:
         `${message}\n\n---\n` +

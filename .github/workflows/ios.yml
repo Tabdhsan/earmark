@@ -18,7 +18,7 @@ permissions:
 jobs:
   build-test:
     name: Build and test (simulator)
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults: { run: { working-directory: ios } }
     steps:
@@ -37,7 +37,7 @@ jobs:
     name: Upload to TestFlight
     needs: build-test
     if: github.event_name != 'pull_request'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
     defaults: { run: { working-directory: ios } }
     env:
@@ -64,6 +64,8 @@ jobs:
           xcodebuild archive -project Earmark.xcodeproj -scheme Earmark -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Earmark.xcarchive" DEVELOPMENT_TEAM="$TEAM_ID" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" "${AUTH[@]}" | tail -20
+          echo "--- Info.plist layout keys in the archive ---"
+          plutil -p "$RUNNER_TEMP/Earmark.xcarchive/Products/Applications/Earmark.app/Info.plist" | grep -E -A6 "UILaunchScreen|UISupportedInterfaceOrientations|UIDeviceFamily|MinimumOSVersion" || true
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
