@@ -13,8 +13,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { device: 'iPhone Duo', test: testOpen, code: before }
-          - { device: 'iPhone Duo', test: testUpright, code: before }
           - { device: 'iPhone Duo', test: testFolded, code: after }
           - { device: 'iPhone Duo', test: testOpen, code: after }
           - { device: 'iPhone Duo', test: testUpright, code: after }
@@ -33,3 +31,26 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.code }}-${{ matrix.device }}-${{ matrix.test }}", path: /tmp/earmark-shots }
+
+  broken:
+    name: Unit tests against broken code
+    runs-on: xcode-27
+    timeout-minutes: 25
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+      - name: Break the code on purpose
+        run: |
+          sed -i '' -e 's/{ return .chaptersBeside }/{ return .coverBeside }/' \
+            -e 's/if hasChapters && size.width/if size.width/' \
+            -e 's/size.width >= 560 \&\& size.width > size.height ? .coverBeside : .stacked/.stacked/' \
+            -e 's/(length + before + after) \/ 2 - before/length \/ 2/' \
+            -e 's/{ min(window.width, window.height) >= 600 }/{ window.width >= 600 }/' \
+            -e 's/ ? 560 : .infinity/ ? .infinity : .infinity/' Earmark/WideLayout.swift
+          sed -i '' -e 's/n == 1 ? "1 chapter" : //' Earmark/BookMath.swift
+          git diff --stat && git diff | grep '^[+-]'
+      - run: brew install xcodegen && xcodegen generate
+      - run: |
+          SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcodebuild test -project Earmark.xcodeproj -scheme Earmark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO | grep -E "error:|Test Case.*(passed|failed)|Executed"

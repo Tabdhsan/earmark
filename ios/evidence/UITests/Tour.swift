@@ -66,7 +66,7 @@ final class Tour: XCTestCase {
         app.buttons["Resume"].firstMatch.tap(); Thread.sleep(forTimeInterval: 3)
         app.swipeUp(); shot("5-book-scrolled")
         openPlayer(); shot("6-player")
-        frame("play", app.buttons["Pause"]); frame("next", app.buttons["Next chapter"]); frame("bar", app.sliders.firstMatch)
+        frame("play", app.buttons.matching(identifier: "Pause").allElementsBoundByIndex.last ?? app.buttons["Pause"].firstMatch); frame("next", app.buttons["Next chapter"].firstMatch); frame("bar", app.sliders.firstMatch)
         let chapters = app.buttons["Chapters"].firstMatch
         if chapters.exists && chapters.isHittable { chapters.tap(); shot("7-chapters") }
     }
@@ -86,12 +86,18 @@ final class Tour: XCTestCase {
         let fog = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Fog, Starts at'")).firstMatch
         XCTAssertTrue(fog.waitForExistence(timeout: 5)); fog.tap(); shot("1-picked")
         XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists); XCTAssertTrue(fog.exists, "list stays open")
-        frame("play", app.buttons["Pause"]); frame("fog row", fog)
+        frame("play", app.buttons.matching(identifier: "Pause").allElementsBoundByIndex.last ?? app.buttons["Pause"].firstMatch); frame("fog row", fog)
+        app.buttons["Close player"].tap(); Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(app.staticTexts["Chapter 9 of 12"].exists, "closes with the button"); shot("1b-closed")
+        openPlayer()
         fold(110); shot("2-half-folded")
         fold(0); shot("3-folded")
         XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists, "player survives folding")
         app.buttons["Chapters"].firstMatch.tap(); shot("4-folded-chapters")
         fold(180); shot("5-unfolded-again")
-        XCTAssertFalse(app.navigationBars["Chapters"].exists, "chapter sheet closes when the panel shows")
+        XCTAssertFalse(app.buttons["Done"].exists, "chapter sheet closes when the panel shows")
+        XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists, "player still open after unfolding")
+        turn("landscape-left"); shot("6-turned-upright")
+        XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists, "player still open after turning")
     }
 }
