@@ -23,10 +23,10 @@ struct ChapterRow: View {
                     Text(chapter.title).lineLimit(2).multilineTextAlignment(.leading)
                         .fontWeight(isCurrent ? .semibold : .regular)
                         .foregroundStyle(isCurrent ? Theme.accent : .primary)
-                    Text("Starts at \(BookMath.format(chapter.start))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("Starts at \(BookMath.format(chapter.start))").font(.caption.monospacedDigit()).foregroundStyle(Color.secondary)
                 }
                 Spacer(minLength: 0)
-                Text(BookMath.format(length)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(BookMath.format(length)).font(.caption.monospacedDigit()).foregroundStyle(Color.secondary)
             }
             .contentShape(Rectangle())
         }
