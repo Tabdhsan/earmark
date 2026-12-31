@@ -75,4 +75,23 @@ final class Tour: XCTestCase {
     func testRegular() { pose = "regular"; panel = 0; everyScreen() }
     func testOpen() { pose = "open"; fold(180); everyScreen() }
     func testUpright() { pose = "upright"; fold(180); turn("landscape-left"); everyScreen() }
+
+    /// After only: the list stays open on a pick, and folding with the player open keeps the player.
+    func testFlow() {
+        pose = "flow"; fold(180); launch()
+        app.staticTexts["Saltwater Road"].firstMatch.tap(); Thread.sleep(forTimeInterval: 2)
+        app.buttons["Resume"].firstMatch.tap(); Thread.sleep(forTimeInterval: 3)
+        openPlayer()
+        XCTAssertFalse(app.buttons["Chapters"].exists, "no Chapters button next to the list")
+        let fog = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Fog, Starts at'")).firstMatch
+        XCTAssertTrue(fog.waitForExistence(timeout: 5)); fog.tap(); shot("1-picked")
+        XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists); XCTAssertTrue(fog.exists, "list stays open")
+        frame("play", app.buttons["Pause"]); frame("fog row", fog)
+        fold(110); shot("2-half-folded")
+        fold(0); shot("3-folded")
+        XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists, "player survives folding")
+        app.buttons["Chapters"].firstMatch.tap(); shot("4-folded-chapters")
+        fold(180); shot("5-unfolded-again")
+        XCTAssertFalse(app.navigationBars["Chapters"].exists, "chapter sheet closes when the panel shows")
+    }
 }
