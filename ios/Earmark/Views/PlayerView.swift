@@ -232,7 +232,7 @@ struct PlayerView: View {
                     }
                 }
             } label: { pill(rateLabel(player.rate), "speedometer") }
-            Spacer()
+            Spacer(minLength: 4)
             Menu {
                 Button("Off") { Haptics.tick(); player.setSleep(.off) }
                 Button("End of chapter") { Haptics.tick(); player.setSleep(.endOfChapter) }
@@ -240,10 +240,10 @@ struct PlayerView: View {
                     Button("\(m) minutes") { Haptics.tick(); player.setSleep(.timer(endsAt: Date().addingTimeInterval(Double(m) * 60))) }
                 }
             } label: { pill(sleepLabel, "moon.zzz") }
-            Spacer()
+            Spacer(minLength: 4)
             if chapterButton {
                 Button { openChapters() } label: { pill("Chapters", "list.bullet") }.disabled(player.chapters.isEmpty)
-                Spacer()
+                Spacer(minLength: 4)
             }
             Button { showSettings = true } label: { Image(systemName: "gearshape") }
         }
@@ -264,7 +264,7 @@ struct PlayerView: View {
     }
 
     private func pill(_ text: String, _ icon: String) -> some View {
-        Label(text, systemImage: icon).padding(.horizontal, 10).padding(.vertical, 6)
+        Label(text, systemImage: icon).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 10).padding(.vertical, 6)
             .background(.secondary.opacity(0.12), in: Capsule())
     }
 }
