@@ -1,5 +1,5 @@
 """Fake Audiobookshelf server: made-up books, silent audio. Temporary evidence harness."""
-import json, re, struct, sys, zlib
+import json, os, re, struct, subprocess, sys, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 RATE = 8000
 def wav(sec):
@@ -26,6 +26,15 @@ COLORS = {k: ((40 + 47 * i) % 160 + 30, (90 + 71 * i) % 140 + 30, (120 + 33 * i)
 PROG = {"b1": 400.0}
 def prog(id): return {"libraryItemId": id, "currentTime": PROG[id], "duration": sum(FILES), "progress": PROG[id] / sum(FILES), "isFinished": False}
 def user(): return {"id": "u", "username": "tester", "token": "t", "mediaProgress": [prog(i) for i in PROG]}
+def simctl(*a):
+    r = subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True); print("SIMCTL", *a, r.returncode, r.stderr.strip()[-200:], flush=True); return r.stdout
+def displays():
+    """Built-in panels as {width: port UUID}. UUIDs change every boot, sizes don't."""
+    out = {}
+    for port in simctl("io", os.environ["SIM"], "enumerate").split("Port:"):
+        u, w = re.search(r"UUID: (\S+)", port), re.search(r"Default width: (\d+)", port)
+        if u and w: out[int(w[1])] = u[1]
+    return out
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
@@ -44,6 +53,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p == "/reset": PROG.clear(); PROG["b1"] = 400.0; return self.out({})
+        if m := re.fullmatch(r"/sim/(set|orient)/([\w.-]+)", p): simctl("spawn", os.environ["SIM"], "/tmp/duo_fold", m[1], m[2]); return self.out({})
+        if m := re.fullmatch(r"/shot/(\d+)/([\w-]+)", p):
+            d = displays().get(int(m[1])); simctl("io", os.environ["SIM"], "screenshot", *([f"--display={d}"] if d else []), f"/tmp/earmark-shots/{m[2]}.png"); return self.out({})
         if p == "/api/me": return self.out(user())
         if p == "/api/libraries": return self.out({"libraries": [{"id": "l", "name": "Audiobooks", "mediaType": "book"}]})
         if p == "/api/libraries/l/items": return self.out({"results": [book(i, *b, False) for i, b in BOOKS.items()]})

@@ -10,23 +10,32 @@ final class Tour: XCTestCase {
         _ = try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:13999/reset")!)
     }
 
+    /// Asks the mock server on the host, which can reach simctl.
+    private func host(_ path: String) {
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:13999" + path)!) { _, _, _ in done.signal() }.resume()
+        _ = done.wait(timeout: .now() + 60)
+    }
+
+    private var panel = 1398 // pixel width of the lit panel
+
     private func shot(_ name: String) {
         Thread.sleep(forTimeInterval: 1.5)
-        let dir = ProcessInfo.processInfo.environment["SHOTS"] ?? "/tmp/earmark-shots"
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(pose)-\(name).png"))
-        try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(pose)-\(name)-app.png"))
-        print("NOTE \(pose) \(name) window=\(app.windows.firstMatch.frame) orientation=\(XCUIDevice.shared.orientation.rawValue)")
+        host("/shot/\(panel)/\(pose)-\(name)")
+        print("NOTE \(pose) \(name) app=\(app.frame)")
     }
 
     private func frame(_ label: String, _ e: XCUIElement) {
         if e.exists { print("NOTE \(pose) \(label) frame=\(e.frame) hittable=\(e.isHittable)") } else { print("NOTE \(pose) \(label) missing") }
     }
 
-    private func setHinge(_ angle: Double) {
-        guard let hinge = XCUIDevice.shared.hinge else { print("NOTE no hinge"); return }
-        hinge.angle = .init(angle)
-        Thread.sleep(forTimeInterval: 3)
-        print("NOTE hinge now \(hinge.angle)")
+    private func fold(_ degrees: Int) {
+        host("/sim/set/\(degrees)"); panel = degrees > 20 ? 2007 : 1398
+        Thread.sleep(forTimeInterval: 4)
+    }
+
+    private func turn(_ name: String) {
+        for _ in 0..<2 { host("/sim/orient/\(name)"); Thread.sleep(forTimeInterval: 2) }
     }
 
     private func launch() {
@@ -62,11 +71,8 @@ final class Tour: XCTestCase {
         if chapters.exists && chapters.isHittable { chapters.tap(); shot("7-chapters") }
     }
 
-    func testFolded() { pose = "folded"; setHinge(0); everyScreen() }
-    func testOpen() { pose = "open"; setHinge(.pi); everyScreen() }
-    func testUpright() {
-        pose = "upright"; setHinge(.pi)
-        XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 2)
-        everyScreen()
-    }
+    func testFolded() { pose = "folded"; everyScreen() }
+    func testRegular() { pose = "regular"; panel = 0; everyScreen() }
+    func testOpen() { pose = "open"; fold(180); everyScreen() }
+    func testUpright() { pose = "upright"; fold(180); turn("landscape-left"); everyScreen() }
 }

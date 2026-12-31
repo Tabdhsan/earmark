@@ -16,7 +16,7 @@ jobs:
           - { device: 'iPhone Duo', test: testFolded }
           - { device: 'iPhone Duo', test: testOpen }
           - { device: 'iPhone Duo', test: testUpright }
-          - { device: 'iPhone 18 Pro', test: testFolded }
+          - { device: 'iPhone 18 Pro', test: testRegular }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
