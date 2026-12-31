@@ -70,6 +70,11 @@ final class BookMathTests: XCTestCase {
         XCTAssertEqual(BookMath.scrub(from: 100, dragged: 50, width: 0, total: 1000), 100)
     }
 
+    func testChapterCount() {
+        XCTAssertEqual(BookMath.chapterCount(1), "1 chapter")
+        XCTAssertEqual(BookMath.chapterCount(12), "12 chapters")
+    }
+
     func testFormat() {
         XCTAssertEqual(BookMath.format(5), "0:05")
         XCTAssertEqual(BookMath.format(65), "1:05")

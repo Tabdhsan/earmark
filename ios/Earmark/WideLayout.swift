@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// How the player arranges itself in the room it gets.
-enum PlayerArrangement: Equatable {
+enum PlayerArrangement {
     /// Cover, titles, controls in one column; chapters open in a sheet. Any phone held upright.
     case stacked
     /// Cover on the left, controls on the right; chapters open in a sheet. A phone on its side.

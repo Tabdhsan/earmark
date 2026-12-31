@@ -43,7 +43,7 @@ struct RootView: View {
                             MiniPlayer { showPlayer = true }
                         }
                     }
-                    .sheet(isPresented: $showPlayer) { PlayerView().playerSheetSizing(window: window) }
+                    .sheet(isPresented: $showPlayer) { [window] in PlayerView().playerSheetSizing(window: window) }
             }
         }
         .background {
