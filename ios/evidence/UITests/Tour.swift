@@ -77,8 +77,10 @@ final class Tour: XCTestCase {
         app.buttons["Next chapter"].tap()
         expectChapter("Northbound", 7, "next chapter")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Northbound'")).firstMatch.tap()
-        XCTAssertTrue(chapterRow("Fog").waitForExistence(timeout: 5)); shot("chapters")
-        chapterRow("Fog").tap()
+        // The book page behind the sheet has the same rows; the chapter view is the List.
+        let fog = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Fog, Starts at'")).firstMatch
+        XCTAssertTrue(fog.waitForExistence(timeout: 5)); shot("chapters")
+        fog.tap()
         Thread.sleep(forTimeInterval: 1)
         expectChapter("Fog", 9, "chapter picked in the chapter view")
 
