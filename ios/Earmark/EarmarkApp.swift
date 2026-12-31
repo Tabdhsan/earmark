@@ -28,6 +28,7 @@ struct RootView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var player: Player
     @State private var showPlayer = false
+    @State private var window = CGSize.zero
 
     var body: some View {
         Group {
@@ -42,8 +43,15 @@ struct RootView: View {
                             MiniPlayer { showPlayer = true }
                         }
                     }
-                    .sheet(isPresented: $showPlayer) { PlayerView() }
+                    .sheet(isPresented: $showPlayer) { PlayerView().playerSheetSizing(window: window) }
             }
+        }
+        .background {
+            // The whole window, safe areas included. It changes when the Duo folds or turns.
+            GeometryReader { g in
+                Color.clear.onChange(of: g.size, initial: true) { _, size in window = size }
+            }
+            .ignoresSafeArea()
         }
     }
 }
