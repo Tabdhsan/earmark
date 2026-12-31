@@ -157,6 +157,7 @@ struct PlayerView: View {
             Spacer()
             Button { Haptics.tap(); player.nextChapter() } label: { Image(systemName: "forward.end.fill").font(.title2) }
                 .accessibilityLabel("Next chapter")
+                .disabled(player.chapterIndex + 1 >= player.chapters.count)
         }
         .foregroundStyle(.primary)
         .overlay { if player.loading { ProgressView() } }

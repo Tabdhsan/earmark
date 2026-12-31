@@ -37,6 +37,9 @@ final class Player: ObservableObject {
 
     private let player = AVPlayer()
     private var trackIndex = 0
+    /// Counts seeks; `seeking` stays on until the latest one lands, so ticks can't report the old position.
+    private var seekCount = 0
+    private var seeking = false
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var lastSaved = Date.distantPast
@@ -61,6 +64,7 @@ final class Player: ObservableObject {
 
     /// Opens a book and plays it from `start`, or from the saved position when `start` is nil.
     func open(_ summary: AbsLibraryItem, api: API, at start: Double? = nil) async {
+        guard !loading else { return } // A second tap must not override the first one's position.
         self.api = api
         loading = true
         error = nil
@@ -69,12 +73,16 @@ final class Player: ObservableObject {
             let full = try await api.item(summary.id)
             let files = full.media.audioFiles ?? []
             guard !files.isEmpty else { error = "This book has no audio files."; return }
+            let saved = await api.progress(full.id)
             if let old = item, old.id != full.id { await saveNow() }
+            // From here to seek() nothing awaits, so the old book's audio and position can't mix with the new book.
+            player.pause()
+            playing = false
+            player.replaceCurrentItem(with: nil)
             item = full
             tracks = BookMath.buildTracks(files)
             duration = BookMath.totalDuration(tracks)
             rate = UserDefaults.standard.object(forKey: "earmark.rate.\(full.id)") as? Float ?? 1
-            let saved = await api.progress(full.id)
             let resume = (saved?.isFinished ?? false) ? 0 : (saved?.currentTime ?? 0)
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
             try AVAudioSession.sharedInstance().setActive(true)
@@ -110,7 +118,12 @@ final class Player: ObservableObject {
         if loc.trackIndex != trackIndex || player.currentItem == nil {
             load(track: loc.trackIndex)
         }
-        player.seek(to: CMTime(seconds: loc.localTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        seekCount += 1
+        seeking = true
+        let thisSeek = seekCount
+        player.seek(to: CMTime(seconds: loc.localTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in if self?.seekCount == thisSeek { self?.seeking = false } }
+        }
         position = BookMath.toGlobal(tracks, loc.trackIndex, loc.localTime)
         chapterIndex = BookMath.chapterIndex(chapters, position)
         if playing { player.rate = rate }
@@ -146,7 +159,7 @@ final class Player: ObservableObject {
     }
 
     private func tick(_ local: Double) {
-        guard item != nil, local.isFinite, player.currentItem != nil else { return }
+        guard item != nil, !seeking, local.isFinite, player.currentItem != nil else { return }
         position = BookMath.toGlobal(tracks, trackIndex, local)
         let newChapter = BookMath.chapterIndex(chapters, position)
         if newChapter != chapterIndex {

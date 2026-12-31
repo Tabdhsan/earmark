@@ -32,6 +32,7 @@ struct BookDetailView: View {
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(player.loading)
                 if let d = book.media.duration {
                     Text(BookMath.format(d) + " total").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -45,18 +46,23 @@ struct BookDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .task { await loadChapters() }
+        .alert("Couldn't play this book", isPresented: Binding(get: { player.error != nil }, set: { if !$0 { player.error = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(player.error ?? "") }
     }
 
     @ViewBuilder private var chapterSection: some View {
         if chaptersFailed {
             Button("Couldn't load chapters. Try again") { Task { await loadChapters() } }.font(.footnote)
+        } else if full == nil {
+            ProgressView().padding(.top, 8)
         } else if !chapters.isEmpty {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Text("\(chapters.count) chapters").font(.title3.bold()).padding(.bottom, 6)
+                Text(chapters.count == 1 ? "1 chapter" : "\(chapters.count) chapters").font(.title3.bold()).padding(.bottom, 6)
                 ForEach(Array(chapters.enumerated()), id: \.offset) { i, c in
                     if i > 0 { Divider() }
                     ChapterRow(number: i + 1, chapter: c,
-                               length: BookMath.chapterEnd(chapters, i, total: book.media.duration ?? c.start) - c.start,
+                               length: BookMath.chapterEnd(chapters, i, total: full?.media.duration ?? c.start) - c.start,
                                isCurrent: isCurrent && i == player.chapterIndex) { play(from: c) }
                         .padding(.vertical, 10)
                 }

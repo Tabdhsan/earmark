@@ -88,6 +88,11 @@ final class Tour: XCTestCase {
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
         Thread.sleep(forTimeInterval: 1)
         expectChapter("Fog", 9, "a stray tap on the book bar does nothing")
+        // A vertical swipe that starts on the bar must not move the book.
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: -3)))
+        Thread.sleep(forTimeInterval: 1)
+        expectChapter("Fog", 9, "a vertical swipe on the book bar does nothing")
         // Fog starts at 1780 s of 2700; 50% of the bar back is about 430 s: A Letter Arrives.
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5)
@@ -113,8 +118,10 @@ final class Tour: XCTestCase {
         openPlayer(); shot("no-chapters")
         XCTAssertTrue(app.sliders["Book position"].exists)
         XCTAssertFalse(app.buttons["Chapters"].isEnabled)
-        // A second book, opened straight at a chapter, in a fresh launch.
-        app.terminate(); signIn()
+        // Close the player, go back, and open a second book straight at a chapter in the same file number.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.12)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.95)))
+        Thread.sleep(forTimeInterval: 1)
+        app.navigationBars.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 1)
         openBook("Saltwater Road"); app.swipeUp()
         chapterRow("Lighthouse Keeper").tap(); Thread.sleep(forTimeInterval: 4)
         openPlayer(); shot("long-title")

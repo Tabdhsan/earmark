@@ -11,5 +11,5 @@ xcrun simctl bootstatus $SIM > /dev/null; xcrun simctl ui $SIM appearance light
 xcrun simctl io $SIM recordVideo --codec h264 --force $OUT/flow.mp4 & REC=$!
 TEST_RUNNER_SHOTS=$OUT xcodebuild test-without-building "${ARGS[@]}" -only-testing:EarmarkUITests/Tour/$2 > $OUT/uitest.log 2>&1; RC=$?
 kill -INT $REC; wait $REC
-grep -E "error:|Test Case|NOTE" $OUT/uitest.log; grep PROGRESS $OUT/server.log | head -30
+grep -E "error:|Test Case|NOTE" $OUT/uitest.log; grep -E "PROGRESS|AUDIO" $OUT/server.log | uniq | head -30
 exit $RC

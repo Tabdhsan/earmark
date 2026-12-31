@@ -18,7 +18,7 @@ struct ChapterRow: View {
                     if isCurrent { Image(systemName: "speaker.wave.2.fill").accessibilityLabel("Current chapter") } else { Text("\(number)") }
                 }
                 .font(.footnote.monospacedDigit()).foregroundStyle(isCurrent ? Theme.accent : .secondary)
-                .frame(width: 30)
+                .frame(minWidth: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(chapter.title).lineLimit(2).multilineTextAlignment(.leading)
                         .fontWeight(isCurrent ? .semibold : .regular)
@@ -72,24 +72,28 @@ struct BookScrubber: View {
     var body: some View {
         let total = max(player.duration, 1)
         let shown = scrub ?? player.position
+        let ticks = BookMath.chapterTicks(player.chapters, total: total)
         GeometryReader { g in
             let width = g.size.width
-            let height: CGFloat = dragging ? 10 : 6
+            let height: CGFloat = scrub == nil ? 6 : 10
             ZStack(alignment: .leading) {
                 Rectangle().fill(.secondary.opacity(0.25))
                 Rectangle().fill(Theme.accent).frame(width: width * min(1, shown / total))
-                ForEach(BookMath.chapterTicks(player.chapters, total: total), id: \.self) { f in
-                    Rectangle().fill(Color(.systemBackground)).frame(width: 2).offset(x: width * f - 1)
+                ForEach(Array(ticks.enumerated()), id: \.offset) { _, f in
+                    // Thinner marks for books with many chapters, so they don't swallow the bar.
+                    Rectangle().fill(Color(.systemBackground)).frame(width: ticks.count > 60 ? 1 : 2).offset(x: width * f - 1)
                 }
             }
             .frame(height: height).clipShape(Capsule())
             .frame(maxHeight: .infinity)
-            .animation(.easeOut(duration: 0.15), value: dragging)
+            .animation(.easeOut(duration: 0.15), value: scrub == nil)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 4)
                     .updating($dragging) { _, on, _ in on = true }
                     .onChanged { v in
+                        // A mostly vertical swipe is someone closing the sheet, not scrubbing.
+                        guard dragStart != nil || abs(v.translation.width) > abs(v.translation.height) else { return }
                         let start = dragStart ?? player.position
                         dragStart = start
                         let target = BookMath.scrub(from: start, dragged: v.translation.width, width: width, total: player.duration)
@@ -104,6 +108,7 @@ struct BookScrubber: View {
         }
         .frame(height: 28)
         .onChange(of: dragging) { _, on in if !on { reset() } }
+        .onDisappear { reset() }
         .accessibilityElement()
         .accessibilityLabel("Book position")
         .accessibilityValue("\(BookMath.format(shown)) of \(BookMath.format(player.duration))")

@@ -48,7 +48,7 @@ class H(BaseHTTPRequestHandler):
         if m := re.fullmatch(r"/api/me/progress/(\w+)", p): return self.out(prog(m[1])) if m[1] in PROG else self.out({}, code=404)
         if m := re.fullmatch(r"/api/items/(\w+)/cover", p): return self.out(png(40, 90, 120) if m[1] == "b1" else png(120, 70, 60), "image/png")
         if m := re.fullmatch(r"/api/items/(\w+)/file/(\w+)", p):
-            d = AUDIO[m[2]]; r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
+            print("AUDIO", m[1], m[2], flush=True); d = AUDIO[m[2]]; r = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range") or "")
             if not r: return self.out(d, "audio/wav", extra={"Accept-Ranges": "bytes"})
             a = int(r[1]); e = min(int(r[2]) if r[2] else len(d) - 1, len(d) - 1)
             return self.out(d[a:e + 1], "audio/wav", 206, {"Accept-Ranges": "bytes", "Content-Range": f"bytes {a}-{e}/{len(d)}"})
