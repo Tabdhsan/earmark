@@ -37,6 +37,14 @@ struct RootView: View {
         Binding(get: { showPlayer && !isUnfolded }, set: { if !$0 && !isUnfolded { showPlayer = false } })
     }
 
+    private func openPlayer() {
+        // A sheet puts the library's search keyboard away by itself; covering the screen doesn't.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation(.snappy) { showPlayer = true }
+    }
+
+    private func closePlayer() { withAnimation(.snappy) { showPlayer = false } }
+
     var body: some View {
         Group {
             if session.restoring {
@@ -47,7 +55,7 @@ struct RootView: View {
                 LibraryView()
                     .safeAreaInset(edge: .bottom) {
                         if player.item != nil {
-                            MiniPlayer { withAnimation(.snappy) { showPlayer = true } }
+                            MiniPlayer { openPlayer() }
                         }
                     }
                     .accessibilityHidden(showPlayer && isUnfolded)
@@ -56,8 +64,11 @@ struct RootView: View {
                         // iOS caps the width of sheets, which leaves no room for the chapters next to
                         // the player. So on the unfolded Duo it covers the screen instead.
                         if showPlayer && isUnfolded {
-                            PlayerView(onClose: { withAnimation(.snappy) { showPlayer = false } })
+                            PlayerView(onClose: closePlayer)
                                 .background(Color(.systemBackground).ignoresSafeArea())
+                                .accessibilityElement(children: .contain)
+                                .accessibilityAddTraits(.isModal)
+                                .accessibilityAction(.escape) { closePlayer() }
                                 .transition(.move(edge: .bottom))
                         }
                     }

@@ -14,8 +14,8 @@ enum PlayerArrangement {
     var showsChapters: Bool { self == .chaptersBeside || self == .chaptersBelow }
 }
 
-/// Layout math for wide screens. It works from the room a view gets, never from the device or its
-/// orientation. The unfolded Duo is 951x669 pt sideways and creases down the middle, so two halves
+/// Layout math for wide screens. It works from the size of the window or the room a view gets, never
+/// from the device model or its orientation. The unfolded Duo is 951x669 pt sideways and creases down the middle, so two halves
 /// meet in the middle with a gap as wide as the crease.
 enum WideLayout {
     /// The crease is 40 pt wide while the Duo is half folded.

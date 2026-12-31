@@ -19,7 +19,7 @@ struct PlayerView: View {
             GeometryReader { g in
                 let arrangement = WideLayout.player(in: g.size, hasChapters: !player.chapters.isEmpty)
                 VStack(spacing: handleGap) {
-                    handle
+                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: handleHeight).padding(.top, handleTop)
                     switch arrangement {
                     case .stacked:
                         column(book, spacing: 18, chapterButton: true).padding(.horizontal, 24)
@@ -45,19 +45,10 @@ struct PlayerView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .overlay(alignment: .topLeading) {
-                    if let onClose {
-                        Button { onClose() } label: {
-                            Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
-                                .frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Close player")
-                        .padding(.leading, 12)
-                    }
-                }
+                .overlay(alignment: .top) { if let onClose { closeStrip(onClose) } }
                 .onChange(of: arrangement) { _, new in
-                    // Folding or unfolding swaps the controls: drop a half-done drag, and close the
-                    // chapter sheet once the list is on screen anyway.
+                    // Turning the phone swaps the controls: drop a half-done drag, and close the chapter
+                    // sheet if the list is on screen now.
                     chapterScrub = nil
                     if new.showsChapters { showChapters = false }
                 }
@@ -72,11 +63,18 @@ struct PlayerView: View {
         }
     }
 
-    /// The bar at the top. A sheet handles the swipe down itself; covering the screen, this does.
-    private var handle: some View {
-        Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: handleHeight).padding(.top, handleTop)
-            .frame(maxWidth: .infinity).contentShape(Rectangle())
-            .gesture(DragGesture().onEnded { if $0.translation.height > 60 { onClose?() } }, including: onClose == nil ? .none : .all)
+    /// Closes the player with a button or a swipe down on the top strip, which a sheet does by itself.
+    private func closeStrip(_ onClose: @escaping () -> Void) -> some View {
+        Color.clear.frame(height: 44).contentShape(Rectangle())
+            .gesture(DragGesture().onEnded { if $0.translation.height > 60 { onClose() } })
+            .overlay(alignment: .leading) {
+                Button(action: onClose) {
+                    Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close player")
+                .padding(.leading, 12)
+            }
     }
 
     /// Everything in one column.
