@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { device: 'iPhone Duo', test: testFlow, code: after }
           - { device: 'iPhone Duo', test: testFolded, code: after }
           - { device: 'iPhone Duo', test: testOpen, code: after }
           - { device: 'iPhone Duo', test: testUpright, code: after }
-          - { device: 'iPhone Duo', test: testFlow, code: after }
           - { device: 'iPhone 18 Pro', test: testRegular, code: after }
     defaults: { run: { working-directory: ios } }
     steps:

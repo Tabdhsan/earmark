@@ -98,6 +98,8 @@ final class Tour: XCTestCase {
         XCTAssertFalse(app.buttons["Done"].exists, "chapter sheet closes when the panel shows")
         XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists, "player still open after unfolding")
         turn("landscape-left"); shot("6-turned-upright")
+        app.buttons["gearshape"].firstMatch.exists ? app.buttons["gearshape"].firstMatch.tap() : app.buttons["Settings"].firstMatch.tap()
+        shot("7-settings"); fold(0); shot("8-folded-from-settings")
         XCTAssertTrue(app.staticTexts["Chapter 9 of 12"].exists, "player still open after turning")
     }
 }
