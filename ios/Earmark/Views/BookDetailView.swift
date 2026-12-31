@@ -19,13 +19,13 @@ struct BookDetailView: View {
             if WideLayout.fitsHalvesBeside(g.size) && (full == nil || !chapters.isEmpty) {
                 HStack(alignment: .top, spacing: WideLayout.gap) {
                     ScrollView { about.padding(.vertical).padding(.leading, 24) }
-                        .frame(width: WideLayout.firstHalf(of: g.size.width, before: g.safeAreaInsets.leading, after: g.safeAreaInsets.trailing))
+                        .frame(width: g.leftHalf)
                     ScrollView { chapterSection.frame(maxWidth: .infinity).padding(.vertical).padding(.trailing, 16) }
                 }
             } else {
                 ScrollView {
                     VStack(spacing: 16) { about; chapterSection }
-                        .frame(maxWidth: WideLayout.fitsHalvesStacked(g.size) ? 560 : .infinity).padding().frame(maxWidth: .infinity)
+                        .frame(maxWidth: WideLayout.columnWidth(in: g.size)).padding().frame(maxWidth: .infinity)
                 }
             }
         }

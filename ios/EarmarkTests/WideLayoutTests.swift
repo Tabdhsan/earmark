@@ -19,6 +19,13 @@ final class WideLayoutTests: XCTestCase {
         XCTAssertEqual(arrangement(594, 432), .coverBeside) // Duo, folded, on its side
     }
 
+    func testTextColumnIsCappedOnlyOnTheUnfoldedDuoUpright() {
+        XCTAssertEqual(WideLayout.columnWidth(in: CGSize(width: 669, height: 835)), 560)
+        XCTAssertEqual(WideLayout.columnWidth(in: CGSize(width: 669, height: 740)), 560) // with the mini player
+        XCTAssertEqual(WideLayout.columnWidth(in: CGSize(width: 402, height: 780)), .infinity)
+        XCTAssertEqual(WideLayout.columnWidth(in: CGSize(width: 750, height: 381)), .infinity)
+    }
+
     func testBooksWithoutChaptersGetNoEmptyList() {
         XCTAssertEqual(arrangement(843, 611, chapters: false), .coverBeside)
         XCTAssertEqual(arrangement(621, 893, chapters: false), .stacked)

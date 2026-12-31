@@ -28,13 +28,15 @@ enum WideLayout {
         size.width >= 700 && size.height >= 440 && size.width > size.height
     }
 
-    static func fitsHalvesStacked(_ size: CGSize) -> Bool {
-        size.width >= 560 && size.height >= 750
+    /// Widest a single column of text and rows gets: capped on the Duo unfolded upright, free on phones.
+    static func columnWidth(in size: CGSize) -> CGFloat {
+        size.width >= 600 && size.height > size.width ? 560 : .infinity
     }
 
     static func player(in size: CGSize, hasChapters: Bool) -> PlayerArrangement {
-        if hasChapters && fitsHalvesBeside(size) { return .chaptersBeside }
-        if hasChapters && fitsHalvesStacked(size) { return .chaptersBelow }
+        // The player's controls can't scroll when it has only half the width, so they need the height.
+        if hasChapters && fitsHalvesBeside(size) && size.height >= 500 { return .chaptersBeside }
+        if hasChapters && size.width >= 560 && size.height >= 750 { return .chaptersBelow }
         return size.width >= 560 && size.width > size.height ? .coverBeside : .stacked
     }
 
@@ -60,6 +62,12 @@ private struct PlayerSheetSizing: PresentationSizing {
         let automatic: AutomaticPresentationSizing = .automatic
         return automatic.proposedSize(for: root, context: context)
     }
+}
+
+extension GeometryProxy {
+    /// Width of the left half and height of the top half, up to the gap in the middle.
+    var leftHalf: CGFloat { WideLayout.firstHalf(of: size.width, before: safeAreaInsets.leading, after: safeAreaInsets.trailing) }
+    var topHalf: CGFloat { WideLayout.firstHalf(of: size.height, before: safeAreaInsets.top, after: safeAreaInsets.bottom) }
 }
 
 extension View {

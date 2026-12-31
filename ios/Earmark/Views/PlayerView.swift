@@ -9,32 +9,34 @@ struct PlayerView: View {
     @State private var showChapters = false
     @State private var showSettings = false
 
+    private let handleTop: CGFloat = 8, handleHeight: CGFloat = 5, handleGap: CGFloat = 18
+
     private let rates: [Float] = [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
     var body: some View {
         if let book = player.item {
             GeometryReader { g in
                 let arrangement = WideLayout.player(in: g.size, hasChapters: !player.chapters.isEmpty)
-                VStack(spacing: 18) {
-                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: 5).padding(.top, 8)
+                VStack(spacing: handleGap) {
+                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: handleHeight).padding(.top, handleTop)
                     switch arrangement {
                     case .stacked:
-                        column(book, chapterButtons: true).padding(.horizontal, 24)
+                        column(book, spacing: 18, chapterButton: true).padding(.horizontal, 24)
                     case .coverBeside:
-                        coverBeside(book, in: g.size, spacing: 18, chapterButtons: true)
+                        coverBeside(book, in: g.size, spacing: 18, chapterButton: true)
                     case .chaptersBeside:
                         HStack(spacing: WideLayout.gap) {
-                            column(book, chapterButtons: false).padding(.leading, 24)
-                                .frame(width: WideLayout.firstHalf(of: g.size.width, before: g.safeAreaInsets.leading, after: g.safeAreaInsets.trailing))
+                            column(book, spacing: 14, chapterButton: false).padding(.leading, 24)
+                                .frame(width: g.leftHalf)
                             ChapterPanel().padding(.trailing, 16)
                         }
                         .padding(.bottom, 16)
                     case .chaptersBelow:
-                        // The first half also holds the drag handle: 13 pt and the 18 pt under it.
-                        let top = max(0, WideLayout.firstHalf(of: g.size.height, before: g.safeAreaInsets.top, after: g.safeAreaInsets.bottom) - 31)
+                        // The top half also holds the drag handle.
+                        let top = max(0, g.topHalf - handleTop - handleHeight - handleGap)
                         VStack(spacing: WideLayout.gap) {
                             // Tighter than elsewhere, so the controls fit in half the height.
-                            coverBeside(book, in: CGSize(width: g.size.width, height: top), spacing: 10, chapterButtons: false)
+                            coverBeside(book, in: CGSize(width: g.size.width, height: top), spacing: 10, chapterButton: false)
                                 .frame(height: top)
                             ChapterPanel().padding(.horizontal, 16)
                         }
@@ -60,21 +62,21 @@ struct PlayerView: View {
     }
 
     /// Everything in one column.
-    private func column(_ book: AbsLibraryItem, chapterButtons: Bool) -> some View {
-        VStack(spacing: 18) {
+    private func column(_ book: AbsLibraryItem, spacing: CGFloat, chapterButton: Bool) -> some View {
+        VStack(spacing: spacing) {
             Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
-            titles(book, chapterButton: chapterButtons)
-            controls(chapterButton: chapterButtons)
+            titles(book, chapterButton: chapterButton)
+            controls(chapterButton: chapterButton)
             // Lowest priority, so the cover gets the free height before the spacer does.
             Spacer(minLength: 0).layoutPriority(-1)
         }
     }
 
     /// Cover on the left, controls on the right.
-    private func coverBeside(_ book: AbsLibraryItem, in size: CGSize, spacing: CGFloat, chapterButtons: Bool) -> some View {
+    private func coverBeside(_ book: AbsLibraryItem, in size: CGSize, spacing: CGFloat, chapterButton: Bool) -> some View {
         let stack = VStack(spacing: spacing) {
-            titles(book, chapterButton: chapterButtons)
-            controls(chapterButton: chapterButtons)
+            titles(book, chapterButton: chapterButton)
+            controls(chapterButton: chapterButton)
         }
         return HStack(alignment: .center, spacing: 32) {
             Cover(id: book.id).frame(maxWidth: min(size.height * 0.7, size.width * 0.36))

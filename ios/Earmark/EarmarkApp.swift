@@ -43,6 +43,7 @@ struct RootView: View {
                             MiniPlayer { showPlayer = true }
                         }
                     }
+                    // Captured, so the open player also gets the new size when the Duo folds.
                     .sheet(isPresented: $showPlayer) { [window] in PlayerView().playerSheetSizing(window: window) }
             }
         }

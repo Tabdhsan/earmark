@@ -55,7 +55,8 @@ private struct PlayingChapters: View {
             .listStyle(.plain)
             .onAppear { proxy.scrollTo(player.chapterIndex, anchor: .center) }
             .onChange(of: player.chapterIndex) { _, i in
-                if staysOpen { withAnimation { proxy.scrollTo(i, anchor: .center) } }
+                // No anchor: a row that's already visible, like one just tapped, stays put.
+                if staysOpen { withAnimation { proxy.scrollTo(i) } }
             }
         }
     }
@@ -90,8 +91,8 @@ struct ChapterList: View {
     var body: some View {
         NavigationStack {
             PlayingChapters(staysOpen: false, onPick: { dismiss() })
-            .navigationTitle("Chapters").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+                .navigationTitle("Chapters").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Done") { dismiss() } }
         }
     }
 }
