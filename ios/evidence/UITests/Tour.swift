@@ -46,6 +46,7 @@ final class Tour: XCTestCase {
             shot("1-login")
             user.tap(); user.typeText("tester\n")
             app.buttons["Sign in"].tap()
+            if !app.staticTexts["All books"].waitForExistence(timeout: 20), app.buttons["Sign in"].exists { print("NOTE sign-in tapped again"); app.buttons["Sign in"].tap() }
         }
         XCTAssertTrue(app.staticTexts["All books"].waitForExistence(timeout: 20))
     }

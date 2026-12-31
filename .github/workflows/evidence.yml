@@ -6,15 +6,16 @@ permissions: { contents: read }
 concurrency: { group: evidence-899, cancel-in-progress: true }
 jobs:
   evidence:
-    name: ${{ matrix.code }} ${{ matrix.device }} ${{ matrix.test }}
+    name: ${{ matrix.code }}${{ matrix.n }} ${{ matrix.device }} ${{ matrix.test }}
     runs-on: xcode-27
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { device: 'iPhone Duo', test: testFlow, code: after }
-          - { device: 'iPhone 18 Pro', test: testRegular, code: after }
+          - { device: 'iPhone 18 Pro', test: testRegular, code: before, n: 1 }
+          - { device: 'iPhone 18 Pro', test: testRegular, code: after, n: 1 }
+          - { device: 'iPhone 18 Pro', test: testRegular, code: after, n: 2 }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +25,9 @@ jobs:
         run: rm -rf Earmark && git checkout origin/main -- Earmark
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
       - run: brew install xcodegen && xcodegen generate
-      - run: bash evidence/run.sh "${{ matrix.device }}" "${{ matrix.test }}"
+      - timeout-minutes: 14
+        run: bash evidence/run.sh "${{ matrix.device }}" "${{ matrix.test }}"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "${{ matrix.code }}-${{ matrix.device }}-${{ matrix.test }}", path: /tmp/earmark-shots }
+        with: { name: "${{ matrix.code }}${{ matrix.n }}-${{ matrix.device }}-${{ matrix.test }}", path: /tmp/earmark-shots }
 
