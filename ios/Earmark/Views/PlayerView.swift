@@ -3,7 +3,9 @@ import SwiftUI
 struct PlayerView: View {
     @EnvironmentObject var player: Player
     @Environment(\.dismiss) private var dismiss
-    @State private var scrubbing: Double?
+    /// A drag on the chapter slider. It keeps its chapter, even if playback runs into the next one meanwhile.
+    @State private var chapterScrub: (index: Int, position: Double)?
+    @State private var bookScrub: Double?
     @State private var showChapters = false
     @State private var showSettings = false
 
@@ -20,14 +22,20 @@ struct PlayerView: View {
                         HStack(alignment: .center, spacing: 32) {
                             Cover(id: book.id).frame(maxWidth: min(g.size.height * 0.7, g.size.width * 0.4))
                                 .shadow(radius: 16, y: 8)
-                            VStack(spacing: 18) { titles(book); controls }.frame(maxWidth: 520)
+                            // Scrolls only when the controls don't fit (a phone in landscape).
+                            ViewThatFits(in: .vertical) {
+                                wideControls(book)
+                                ScrollView { wideControls(book) }
+                            }
+                            .frame(maxWidth: 520)
                         }
                         .frame(maxHeight: .infinity)
                     } else {
                         Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
                         titles(book)
                         controls
-                        Spacer(minLength: 0)
+                        // Lowest priority, so the cover gets the free height before the spacer does.
+                        Spacer(minLength: 0).layoutPriority(-1)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -43,60 +51,112 @@ struct PlayerView: View {
         }
     }
 
+    private func wideControls(_ book: AbsLibraryItem) -> some View {
+        VStack(spacing: 18) { titles(book); controls }
+    }
+
     private func titles(_ book: AbsLibraryItem) -> some View {
         VStack(spacing: 4) {
-            Text(player.currentChapter?.title ?? book.title).font(.headline).lineLimit(1)
+            if let chapter = shownChapter {
+                Button { openChapters() } label: {
+                    HStack(spacing: 6) {
+                        Text(chapter.title).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(Theme.accent)
+                    }
+                    .font(.headline)
+                }
+                .foregroundStyle(.primary)
+                .accessibilityHint("Shows all chapters")
+            } else {
+                Text(book.title).font(.headline).lineLimit(1)
+            }
             Text(book.title + (book.author.isEmpty ? "" : " · \(book.author)"))
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
     @ViewBuilder private var controls: some View {
-        scrubber
+        scrubbers
         transport
         VolumeRow().padding(.horizontal, 4)
         bottomBar
     }
 
-    // Scrubs within the current chapter when there are chapters, else the whole book.
+    // MARK: Scrubbing
+
+    /// The position on screen: where a drag points, else where playback is.
+    private var shown: Double { bookScrub ?? chapterScrub?.position ?? player.position }
+
+    private var shownIndex: Int {
+        if let bookScrub { return BookMath.chapterIndex(player.chapters, bookScrub) }
+        return chapterScrub?.index ?? player.chapterIndex
+    }
+
+    private var shownChapter: AbsChapter? {
+        player.chapters.indices.contains(shownIndex) ? player.chapters[shownIndex] : nil
+    }
+
+    // The slider covers the current chapter when there are chapters, else the whole book.
     private var range: ClosedRange<Double> {
-        if let c = player.currentChapter, c.end > c.start { return c.start...c.end }
+        if let c = shownChapter {
+            let end = BookMath.chapterEnd(player.chapters, shownIndex, total: player.duration)
+            if end > c.start { return c.start...end }
+        }
         return 0...max(player.duration, 1)
     }
 
-    private var scrubber: some View {
-        let shown = scrubbing ?? player.position
+    private var scrubbers: some View {
+        let range = range
+        let position = min(max(shown, range.lowerBound), range.upperBound)
+        let left = "\(BookMath.format(max(0, player.duration - shown) / Double(player.rate))) left in book"
         return VStack(spacing: 4) {
-            Slider(value: Binding(get: { min(max(shown, range.lowerBound), range.upperBound) },
-                                  set: { scrubbing = $0 }),
+            Slider(value: Binding(get: { position },
+                                  set: { chapterScrub = (chapterScrub?.index ?? player.chapterIndex, $0) }),
                    in: range,
                    onEditingChanged: { editing in
-                       if !editing, let s = scrubbing { player.seek(to: s); scrubbing = nil }
+                       if !editing, let s = chapterScrub { player.seek(to: s.position); Haptics.tap(); chapterScrub = nil }
                    })
+                .accessibilityLabel(shownChapter == nil ? "Book position" : "Chapter position")
+                .accessibilityValue("\(BookMath.format(position - range.lowerBound)) of \(BookMath.format(range.upperBound - range.lowerBound))")
             HStack {
-                Text(BookMath.format(shown - range.lowerBound))
+                Text(BookMath.format(position - range.lowerBound))
                 Spacer()
-                Text("\(BookMath.format(max(0, player.duration - shown) / Double(player.rate))) left in book")
+                Text(shownChapter == nil ? left : "Chapter \(shownIndex + 1) of \(player.chapters.count)")
                 Spacer()
-                Text("-" + BookMath.format(range.upperBound - shown))
+                Text("-" + BookMath.format(range.upperBound - position))
             }
-            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            if player.chapters.count > 1 {
+                BookScrubber(scrub: $bookScrub).padding(.top, 6)
+                HStack {
+                    Text(BookMath.format(shown))
+                    Spacer()
+                    Text(left)
+                }
+            }
         }
+        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+    }
+
+    private func openChapters() {
+        Haptics.tap()
+        showChapters = true
     }
 
     private var transport: some View {
         HStack {
-            Button { player.previousChapter() } label: { Image(systemName: "backward.end.fill").font(.title2) }
+            Button { Haptics.tap(); player.previousChapter() } label: { Image(systemName: "backward.end.fill").font(.title2) }
+                .accessibilityLabel("Previous chapter")
             Spacer()
-            Button { player.skip(-player.skipBack) } label: { skipIcon("gobackward", player.skipBack) }
+            Button { Haptics.tap(); player.skip(-player.skipBack) } label: { skipIcon("gobackward", player.skipBack) }
             Spacer()
-            Button { player.toggle() } label: {
+            Button { Haptics.press(); player.toggle() } label: {
                 Image(systemName: player.playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 72))
             }
             Spacer()
-            Button { player.skip(player.skipForward) } label: { skipIcon("goforward", player.skipForward) }
+            Button { Haptics.tap(); player.skip(player.skipForward) } label: { skipIcon("goforward", player.skipForward) }
             Spacer()
-            Button { player.nextChapter() } label: { Image(systemName: "forward.end.fill").font(.title2) }
+            Button { Haptics.tap(); player.nextChapter() } label: { Image(systemName: "forward.end.fill").font(.title2) }
+                .accessibilityLabel("Next chapter")
         }
         .foregroundStyle(.primary)
         .overlay { if player.loading { ProgressView() } }
@@ -112,21 +172,21 @@ struct PlayerView: View {
         HStack {
             Menu {
                 ForEach(rates, id: \.self) { r in
-                    Button { player.setRate(r) } label: {
+                    Button { Haptics.tick(); player.setRate(r) } label: {
                         if r == player.rate { Label(rateLabel(r), systemImage: "checkmark") } else { Text(rateLabel(r)) }
                     }
                 }
             } label: { pill(rateLabel(player.rate), "speedometer") }
             Spacer()
             Menu {
-                Button("Off") { player.setSleep(.off) }
-                Button("End of chapter") { player.setSleep(.endOfChapter) }
+                Button("Off") { Haptics.tick(); player.setSleep(.off) }
+                Button("End of chapter") { Haptics.tick(); player.setSleep(.endOfChapter) }
                 ForEach([5, 10, 15, 30, 45, 60], id: \.self) { m in
-                    Button("\(m) minutes") { player.setSleep(.timer(endsAt: Date().addingTimeInterval(Double(m) * 60))) }
+                    Button("\(m) minutes") { Haptics.tick(); player.setSleep(.timer(endsAt: Date().addingTimeInterval(Double(m) * 60))) }
                 }
             } label: { pill(sleepLabel, "moon.zzz") }
             Spacer()
-            Button { showChapters = true } label: { pill("Chapters", "list.bullet") }.disabled(player.chapters.isEmpty)
+            Button { openChapters() } label: { pill("Chapters", "list.bullet") }.disabled(player.chapters.isEmpty)
             Spacer()
             Button { showSettings = true } label: { Image(systemName: "gearshape") }
         }
@@ -149,33 +209,6 @@ struct PlayerView: View {
     private func pill(_ text: String, _ icon: String) -> some View {
         Label(text, systemImage: icon).padding(.horizontal, 10).padding(.vertical, 6)
             .background(.secondary.opacity(0.12), in: Capsule())
-    }
-}
-
-struct ChapterList: View {
-    @EnvironmentObject var player: Player
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                List(Array(player.chapters.enumerated()), id: \.offset) { i, c in
-                    Button {
-                        player.seek(to: c.start)
-                        dismiss()
-                    } label: {
-                        HStack {
-                            Text(c.title).foregroundStyle(i == player.chapterIndex ? Theme.accent : .primary)
-                            Spacer()
-                            Text(BookMath.format(c.end - c.start)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }
-                    .id(i)
-                }
-                .onAppear { proxy.scrollTo(player.chapterIndex, anchor: .center) }
-            }
-            .navigationTitle("Chapters").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-        }
     }
 }
 

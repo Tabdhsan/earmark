@@ -13,8 +13,8 @@ struct MiniPlayer: View {
                     Text(player.currentChapter?.title ?? book.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Button { player.skip(-player.skipBack) } label: { Image(systemName: "gobackward").font(.title3) }
-                Button { player.toggle() } label: {
+                Button { Haptics.tap(); player.skip(-player.skipBack) } label: { Image(systemName: "gobackward").font(.title3) }
+                Button { Haptics.press(); player.toggle() } label: {
                     Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 36)
                 }
             }

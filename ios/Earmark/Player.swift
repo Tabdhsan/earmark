@@ -56,7 +56,8 @@ final class Player: ObservableObject {
 
     // MARK: Open / transport
 
-    func open(_ summary: AbsLibraryItem, api: API) async {
+    /// Opens a book and plays it from `start`, or from the saved position when `start` is nil.
+    func open(_ summary: AbsLibraryItem, api: API, at start: Double? = nil) async {
         self.api = api
         loading = true
         error = nil
@@ -71,11 +72,11 @@ final class Player: ObservableObject {
             duration = BookMath.totalDuration(tracks)
             rate = UserDefaults.standard.object(forKey: "earmark.rate.\(full.id)") as? Float ?? 1
             let saved = await api.progress(full.id)
-            let start = (saved?.isFinished ?? false) ? 0 : (saved?.currentTime ?? 0)
+            let resume = (saved?.isFinished ?? false) ? 0 : (saved?.currentTime ?? 0)
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
             try AVAudioSession.sharedInstance().setActive(true)
             loadArtwork(api.coverURL(full.id))
-            seek(to: start)
+            seek(to: start ?? resume)
             play()
         } catch {
             self.error = error.localizedDescription

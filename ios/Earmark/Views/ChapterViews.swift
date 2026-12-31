@@ -1,0 +1,122 @@
+import SwiftUI
+
+/// One chapter in a list: number, title, where it starts and how long it is.
+struct ChapterRow: View {
+    let number: Int
+    let chapter: AbsChapter
+    let length: Double
+    let isCurrent: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.press()
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if isCurrent { Image(systemName: "speaker.wave.2.fill").accessibilityLabel("Current chapter") } else { Text("\(number)") }
+                }
+                .font(.footnote.monospacedDigit()).foregroundStyle(isCurrent ? Theme.accent : .secondary)
+                .frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(chapter.title).lineLimit(2).multilineTextAlignment(.leading)
+                        .fontWeight(isCurrent ? .semibold : .regular)
+                        .foregroundStyle(isCurrent ? Theme.accent : .primary)
+                    Text("Starts at \(BookMath.format(chapter.start))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Text(BookMath.format(length)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+/// The chapter view opened from the player. Opens at the current chapter; tap one to jump to it.
+struct ChapterList: View {
+    @EnvironmentObject var player: Player
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List(Array(player.chapters.enumerated()), id: \.offset) { i, c in
+                    ChapterRow(number: i + 1, chapter: c,
+                               length: BookMath.chapterEnd(player.chapters, i, total: player.duration) - c.start,
+                               isCurrent: i == player.chapterIndex) {
+                        player.seek(to: c.start)
+                        dismiss()
+                    }
+                    .id(i)
+                }
+                .listStyle(.plain)
+                .onAppear { proxy.scrollTo(player.chapterIndex, anchor: .center) }
+            }
+            .navigationTitle("Chapters").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+        }
+    }
+}
+
+/// The whole book as a thin bar with a mark at each chapter. Dragging moves from the current
+/// position (a stray tap does nothing), ticking as it crosses into another chapter.
+struct BookScrubber: View {
+    @EnvironmentObject var player: Player
+    /// Where the drag points right now, or nil when nobody is dragging.
+    @Binding var scrub: Double?
+    @State private var dragStart: Double?
+    // Resets even when the system cancels the drag, which never calls onEnded.
+    @GestureState private var dragging = false
+
+    var body: some View {
+        let total = max(player.duration, 1)
+        let shown = scrub ?? player.position
+        GeometryReader { g in
+            let width = g.size.width
+            let height: CGFloat = dragging ? 10 : 6
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.secondary.opacity(0.25))
+                Rectangle().fill(Theme.accent).frame(width: width * min(1, shown / total))
+                ForEach(BookMath.chapterTicks(player.chapters, total: total), id: \.self) { f in
+                    Rectangle().fill(Color(.systemBackground)).frame(width: 2).offset(x: width * f - 1)
+                }
+            }
+            .frame(height: height).clipShape(Capsule())
+            .frame(maxHeight: .infinity)
+            .animation(.easeOut(duration: 0.15), value: dragging)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .updating($dragging) { _, on, _ in on = true }
+                    .onChanged { v in
+                        let start = dragStart ?? player.position
+                        dragStart = start
+                        let target = BookMath.scrub(from: start, dragged: v.translation.width, width: width, total: player.duration)
+                        if chapter(at: target) != chapter(at: scrub ?? start) { Haptics.tick() }
+                        scrub = target
+                    }
+                    .onEnded { _ in
+                        if let scrub { player.seek(to: scrub); Haptics.tap() }
+                        reset()
+                    }
+            )
+        }
+        .frame(height: 28)
+        .onChange(of: dragging) { _, on in if !on { reset() } }
+        .accessibilityElement()
+        .accessibilityLabel("Book position")
+        .accessibilityValue("\(BookMath.format(shown)) of \(BookMath.format(player.duration))")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: player.nextChapter()
+            case .decrement: player.previousChapter()
+            @unknown default: break
+            }
+        }
+    }
+
+    private func chapter(at position: Double) -> Int { BookMath.chapterIndex(player.chapters, position) }
+
+    private func reset() { scrub = nil; dragStart = nil }
+}
