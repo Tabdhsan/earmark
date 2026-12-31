@@ -30,6 +30,13 @@ struct RootView: View {
     @State private var showPlayer = false
     @State private var window = CGSize.zero
 
+    private var isUnfolded: Bool { WideLayout.isUnfolded(window: window) }
+
+    /// Unfolding takes the sheet away but leaves the player open, so that doesn't count as closing it.
+    private var playerSheet: Binding<Bool> {
+        Binding(get: { showPlayer && !isUnfolded }, set: { if !$0 && !isUnfolded { showPlayer = false } })
+    }
+
     var body: some View {
         Group {
             if session.restoring {
@@ -40,11 +47,20 @@ struct RootView: View {
                 LibraryView()
                     .safeAreaInset(edge: .bottom) {
                         if player.item != nil {
-                            MiniPlayer { showPlayer = true }
+                            MiniPlayer { withAnimation(.snappy) { showPlayer = true } }
                         }
                     }
-                    // Captured, so the open player also gets the new size when the Duo folds.
-                    .sheet(isPresented: $showPlayer) { [window] in PlayerView().playerSheetSizing(window: window) }
+                    .accessibilityHidden(showPlayer && isUnfolded)
+                    .sheet(isPresented: playerSheet) { PlayerView() }
+                    .overlay {
+                        // iOS caps the width of sheets, which leaves no room for the chapters next to
+                        // the player. So on the unfolded Duo it covers the screen instead.
+                        if showPlayer && isUnfolded {
+                            PlayerView(onClose: { withAnimation(.snappy) { showPlayer = false } })
+                                .background(Color(.systemBackground).ignoresSafeArea())
+                                .transition(.move(edge: .bottom))
+                        }
+                    }
             }
         }
         .background {

@@ -51,6 +51,8 @@ private struct PlayingChapters: View {
                 }
                 .id(i)
                 .listRowBackground(rowBackground(i))
+                // Inside the panel the system leaves no room after the chapter lengths.
+                .listRowInsets(staysOpen ? EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 20) : nil)
             }
             .listStyle(.plain)
             .onAppear { proxy.scrollTo(player.chapterIndex, anchor: .center) }

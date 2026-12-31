@@ -8,8 +8,8 @@ final class WideLayoutTests: XCTestCase {
     }
 
     func testUnfoldedShowsChaptersNextToThePlayer() {
-        XCTAssertEqual(arrangement(843, 611), .chaptersBeside)
-        XCTAssertEqual(arrangement(621, 893), .chaptersBelow)
+        XCTAssertEqual(arrangement(867, 635), .chaptersBeside)
+        XCTAssertEqual(arrangement(669, 835), .chaptersBelow)
     }
 
     func testRegularPhonesKeepTheChapterSheet() {
@@ -27,8 +27,8 @@ final class WideLayoutTests: XCTestCase {
     }
 
     func testBooksWithoutChaptersGetNoEmptyList() {
-        XCTAssertEqual(arrangement(843, 611, chapters: false), .coverBeside)
-        XCTAssertEqual(arrangement(621, 893, chapters: false), .stacked)
+        XCTAssertEqual(arrangement(867, 635, chapters: false), .coverBeside)
+        XCTAssertEqual(arrangement(669, 835, chapters: false), .stacked)
     }
 
     // Half folded, the Duo's crease covers x 455.5 to 495.5 of 951. The status strip insets one side only.
@@ -38,10 +38,11 @@ final class WideLayoutTests: XCTestCase {
         XCTAssertEqual(WideLayout.firstHalf(of: 20, before: 0, after: 0), 0)
     }
 
-    func testOnlyTheUnfoldedWindowGetsALargePlayerSheet() {
-        XCTAssertEqual(WideLayout.playerSheet(window: CGSize(width: 951, height: 669)), CGSize(width: 903, height: 621))
-        XCTAssertEqual(WideLayout.playerSheet(window: CGSize(width: 669, height: 951)), CGSize(width: 621, height: 903))
-        XCTAssertNil(WideLayout.playerSheet(window: CGSize(width: 466, height: 678)))
-        XCTAssertNil(WideLayout.playerSheet(window: CGSize(width: 874, height: 402)))
+    func testOnlyTheUnfoldedDuoCountsAsUnfolded() {
+        XCTAssertTrue(WideLayout.isUnfolded(window: CGSize(width: 951, height: 669)))
+        XCTAssertTrue(WideLayout.isUnfolded(window: CGSize(width: 669, height: 951)))
+        XCTAssertFalse(WideLayout.isUnfolded(window: CGSize(width: 466, height: 678)))
+        XCTAssertFalse(WideLayout.isUnfolded(window: CGSize(width: 874, height: 402)))
+        XCTAssertFalse(WideLayout.isUnfolded(window: CGSize(width: 469, height: 669))) // half of a split screen
     }
 }

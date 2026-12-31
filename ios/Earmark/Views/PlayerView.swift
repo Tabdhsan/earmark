@@ -2,7 +2,8 @@ import SwiftUI
 
 struct PlayerView: View {
     @EnvironmentObject var player: Player
-    @Environment(\.dismiss) private var dismiss
+    /// Set when the player covers the screen instead of being a sheet: it then closes itself.
+    var onClose: (() -> Void)?
     /// A drag on the chapter slider. It keeps its chapter, even if playback runs into the next one meanwhile.
     @State private var chapterScrub: (index: Int, position: Double)?
     @State private var bookScrub: Double?
@@ -18,7 +19,7 @@ struct PlayerView: View {
             GeometryReader { g in
                 let arrangement = WideLayout.player(in: g.size, hasChapters: !player.chapters.isEmpty)
                 VStack(spacing: handleGap) {
-                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: handleHeight).padding(.top, handleTop)
+                    handle
                     switch arrangement {
                     case .stacked:
                         column(book, spacing: 18, chapterButton: true).padding(.horizontal, 24)
@@ -44,6 +45,16 @@ struct PlayerView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .topLeading) {
+                    if let onClose {
+                        Button { onClose() } label: {
+                            Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("Close player")
+                        .padding(.leading, 12)
+                    }
+                }
                 .onChange(of: arrangement) { _, new in
                     // Folding or unfolding swaps the controls: drop a half-done drag, and close the
                     // chapter sheet once the list is on screen anyway.
@@ -59,6 +70,13 @@ struct PlayerView: View {
         } else {
             ContentUnavailableView("Nothing playing", systemImage: "headphones")
         }
+    }
+
+    /// The bar at the top. A sheet handles the swipe down itself; covering the screen, this does.
+    private var handle: some View {
+        Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: handleHeight).padding(.top, handleTop)
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
+            .gesture(DragGesture().onEnded { if $0.translation.height > 60 { onClose?() } }, including: onClose == nil ? .none : .all)
     }
 
     /// Everything in one column.

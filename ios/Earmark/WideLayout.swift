@@ -20,8 +20,6 @@ enum PlayerArrangement {
 enum WideLayout {
     /// The crease is 40 pt wide while the Duo is half folded.
     static let gap: CGFloat = 40
-    /// Space left around the player sheet on the unfolded Duo.
-    static let sheetMargin: CGFloat = 24
 
     /// Room for two halves next to each other. The height rules out regular phones on their side.
     static func fitsHalvesBeside(_ size: CGSize) -> Bool {
@@ -46,34 +44,12 @@ enum WideLayout {
         max(0, (length + before + after) / 2 - before - gap / 2)
     }
 
-    /// Size for the player sheet: nearly the whole window when unfolded, nil (the system's choice) otherwise.
-    static func playerSheet(window: CGSize) -> CGSize? {
-        guard min(window.width, window.height) >= 600 else { return nil }
-        return CGSize(width: window.width - 2 * sheetMargin, height: window.height - 2 * sheetMargin)
-    }
-}
-
-@available(iOS 18.0, *)
-private struct PlayerSheetSizing: PresentationSizing {
-    let window: CGSize
-
-    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-        if let size = WideLayout.playerSheet(window: window) { return ProposedViewSize(size) }
-        let automatic: AutomaticPresentationSizing = .automatic
-        return automatic.proposedSize(for: root, context: context)
-    }
+    /// The Duo's inner screen, either way up. No other iPhone is this large on its short side.
+    static func isUnfolded(window: CGSize) -> Bool { min(window.width, window.height) >= 600 }
 }
 
 extension GeometryProxy {
     /// Width of the left half and height of the top half, up to the gap in the middle.
     var leftHalf: CGFloat { WideLayout.firstHalf(of: size.width, before: safeAreaInsets.leading, after: safeAreaInsets.trailing) }
     var topHalf: CGFloat { WideLayout.firstHalf(of: size.height, before: safeAreaInsets.top, after: safeAreaInsets.bottom) }
-}
-
-extension View {
-    /// Gives a sheet nearly the whole window on the unfolded Duo. It stays the same sheet when the
-    /// phone folds, so the player keeps its state.
-    @ViewBuilder func playerSheetSizing(window: CGSize) -> some View {
-        if #available(iOS 18.0, *) { presentationSizing(PlayerSheetSizing(window: window)) } else { self }
-    }
 }
