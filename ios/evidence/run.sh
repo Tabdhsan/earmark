@@ -10,6 +10,11 @@ xcrun simctl boot $SIM; ARGS=(-project Earmark.xcodeproj -scheme EarmarkUI -dest
 xcodebuild build-for-testing "${ARGS[@]}" > $OUT/build.log 2>&1 || { grep error: $OUT/build.log; exit 1; }
 xcrun simctl bootstatus $SIM > /dev/null; xcrun simctl ui $SIM appearance light
 xcrun simctl io $SIM enumerate > $OUT/displays.txt 2>&1
+if [ "$2" = testFlow ]; then
+  INNER=$(python3 -c "import re;print(next(re.search(r'UUID: (\S+)',p)[1] for p in open('$OUT/displays.txt').read().split('Port:') if 'Default width: 2007' in p))")
+  xcrun simctl io $SIM recordVideo --codec h264 --display=$INNER --force $OUT/flow.mp4 > $OUT/video.log 2>&1 & REC=$!
+fi
 TEST_RUNNER_SHOTS=$OUT xcodebuild test-without-building "${ARGS[@]}" -only-testing:EarmarkUITests/Tour/$2 > $OUT/uitest.log 2>&1; RC=$?
+[ -n "$REC" ] && kill -INT $REC && wait $REC
 grep -E "error:|Test Case|NOTE" $OUT/uitest.log; grep -E "SIMCTL (spawn|io .*shot)" $OUT/server.log
 exit $RC
