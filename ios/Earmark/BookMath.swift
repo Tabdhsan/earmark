@@ -59,6 +59,11 @@ enum BookMath {
         return global >= chapters[chapters.count - 1].start ? chapters.count - 1 : -1
     }
 
+    // Stubs: implemented in the next commit, after the tests are seen failing.
+    static func chapterEnd(_ chapters: [AbsChapter], _ i: Int, total: Double) -> Double { chapters[i].end }
+    static func chapterTicks(_ chapters: [AbsChapter], total: Double) -> [Double] { chapters.map { $0.start / total } }
+    static func scrub(from start: Double, dragged: Double, width: Double, total: Double) -> Double { start + dragged / width * total }
+
     static func format(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "0:00" }
         let s = Int(max(0, seconds))

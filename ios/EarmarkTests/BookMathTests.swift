@@ -43,6 +43,33 @@ final class BookMathTests: XCTestCase {
         XCTAssertEqual(BookMath.chapterIndex([], 10), -1)
     }
 
+    // Some servers leave `end` at 0: fall back to the next chapter's start, or the book's end.
+    func testChapterEndFillsInMissingEnds() {
+        let ch = [AbsChapter(id: 0, start: 0, end: 60, title: "One"),
+                  AbsChapter(id: 1, start: 60, end: 0, title: "Two"),
+                  AbsChapter(id: 2, start: 200, end: 0, title: "Three")]
+        XCTAssertEqual(BookMath.chapterEnd(ch, 0, total: 450), 60)
+        XCTAssertEqual(BookMath.chapterEnd(ch, 1, total: 450), 200)
+        XCTAssertEqual(BookMath.chapterEnd(ch, 2, total: 450), 450)
+    }
+
+    func testChapterTicksSkipTheEdges() {
+        let ch = [AbsChapter(id: 0, start: 0, end: 100, title: "One"),
+                  AbsChapter(id: 1, start: 100, end: 300, title: "Two"),
+                  AbsChapter(id: 2, start: 300, end: 400, title: "Three"),
+                  AbsChapter(id: 3, start: 400, end: 400, title: "Past the end")]
+        XCTAssertEqual(BookMath.chapterTicks(ch, total: 400), [0.25, 0.75])
+        XCTAssertEqual(BookMath.chapterTicks(ch, total: 0), [])
+    }
+
+    func testScrubMovesByDragAndStaysInTheBook() {
+        // Half the bar's width is half the book, from wherever playback was.
+        XCTAssertEqual(BookMath.scrub(from: 100, dragged: 150, width: 300, total: 1000), 600)
+        XCTAssertEqual(BookMath.scrub(from: 100, dragged: -150, width: 300, total: 1000), 0)
+        XCTAssertEqual(BookMath.scrub(from: 900, dragged: 150, width: 300, total: 1000), 1000)
+        XCTAssertEqual(BookMath.scrub(from: 100, dragged: 50, width: 0, total: 1000), 100)
+    }
+
     func testFormat() {
         XCTAssertEqual(BookMath.format(5), "0:05")
         XCTAssertEqual(BookMath.format(65), "1:05")
