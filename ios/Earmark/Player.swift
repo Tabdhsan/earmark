@@ -32,6 +32,9 @@ final class Player: ObservableObject {
     var chapters: [AbsChapter] { item?.media.chapters ?? [] }
     var currentChapter: AbsChapter? { chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil }
 
+    /// The audio file loaded right now, if any.
+    var streamURL: URL? { (player.currentItem?.asset as? AVURLAsset)?.url }
+
     private let player = AVPlayer()
     private var trackIndex = 0
     private var timeObserver: Any?
