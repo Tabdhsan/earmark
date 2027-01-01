@@ -33,28 +33,68 @@ struct ChapterRow: View {
     }
 }
 
-/// The chapter view opened from the player. Opens at the current chapter; tap one to jump to it.
-struct ChapterList: View {
+/// The playing book's chapters. Starts at the current chapter; tap one to jump to it.
+private struct PlayingChapters: View {
     @EnvironmentObject var player: Player
+    /// For a list that stays on screen: tints the current row and scrolls along as chapters change.
+    let staysOpen: Bool
+    let onPick: () -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List(Array(player.chapters.enumerated()), id: \.offset) { i, c in
+                ChapterRow(number: i + 1, chapter: c,
+                           length: BookMath.chapterEnd(player.chapters, i, total: player.duration) - c.start,
+                           isCurrent: i == player.chapterIndex) {
+                    player.seek(to: c.start)
+                    onPick()
+                }
+                .id(i)
+                .listRowBackground(rowBackground(i))
+                // Inside the panel the system leaves no room after the chapter lengths.
+                .listRowInsets(staysOpen ? EdgeInsets(top: 11, leading: 12, bottom: 11, trailing: 20) : nil)
+            }
+            .listStyle(.plain)
+            .onAppear { proxy.scrollTo(player.chapterIndex, anchor: .center) }
+            .onChange(of: player.chapterIndex) { _, i in
+                // No anchor: a row that's already visible, like one just tapped, stays put.
+                if staysOpen { withAnimation { proxy.scrollTo(i) } }
+            }
+        }
+    }
+
+    /// nil keeps the system's background.
+    private func rowBackground(_ i: Int) -> Color? {
+        guard staysOpen else { return nil }
+        return i == player.chapterIndex ? Theme.accent.opacity(0.12) : .clear
+    }
+}
+
+/// The chapter list as a panel that stays next to (or under) the player on the unfolded Duo.
+struct ChapterPanel: View {
+    @EnvironmentObject var player: Player
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(BookMath.chapterCount(player.chapters.count)).font(.headline)
+                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
+                .accessibilityAddTraits(.isHeader)
+            PlayingChapters(staysOpen: true, onPick: {}).scrollContentBackground(.hidden)
+        }
+        .background(Color.secondary.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+/// The chapter view opened from the player when there's no room for the panel.
+struct ChapterList: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                List(Array(player.chapters.enumerated()), id: \.offset) { i, c in
-                    ChapterRow(number: i + 1, chapter: c,
-                               length: BookMath.chapterEnd(player.chapters, i, total: player.duration) - c.start,
-                               isCurrent: i == player.chapterIndex) {
-                        player.seek(to: c.start)
-                        dismiss()
-                    }
-                    .id(i)
-                }
-                .listStyle(.plain)
-                .onAppear { proxy.scrollTo(player.chapterIndex, anchor: .center) }
-            }
-            .navigationTitle("Chapters").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            PlayingChapters(staysOpen: false, onPick: { dismiss() })
+                .navigationTitle("Chapters").navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button("Done") { dismiss() } }
         }
     }
 }

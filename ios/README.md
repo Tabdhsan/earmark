@@ -6,6 +6,7 @@ What it adds over the PWA:
 - **Volume:** the system volume slider in the player (`MPVolumeView`), plus an AirPlay and Bluetooth output picker.
 - **Playback:** background audio, plus lock-screen and Control Center controls with skip intervals.
 - **Player features:** speed per book, sleep timer (minutes or end of chapter), a chapter list (on the book page and in the player), a slider for the current chapter and a whole-book bar with chapter marks.
+- **iPhone Duo:** unfolded, the player covers the screen, and the chapter list stays next to the player (under it when held upright) and next to the book's details when held sideways. `WideLayout.swift` decides from the size of the window, and keeps the gap between the player and its chapters on the crease.
 - **Haptics:** on player controls, chapter jumps and chapter marks while scrubbing (`Haptics.swift`). Only for touches in the app, never for lock-screen controls.
 - **Progress:** synced to ABS every 15 seconds and on pause or background.
 
@@ -25,4 +26,4 @@ cd ios && xcodegen generate && open Earmark.xcodeproj
 
 Signing is automatic. Xcode creates the certificate and profile through the API key. The app record (bundle ID `com.bitbyteco.earmark`) has to be created once in App Store Connect by hand.
 
-Unit tests cover `BookMath`, the global-position math across audio files and chapters, a port of `src/lib/audio.ts`. `PlayerTests` runs `Player` against a stubbed ABS API (resume, open at a chapter, switch books).
+Unit tests cover `WideLayout` (which layout fits which screen) and `BookMath`, the global-position math across audio files and chapters, a port of `src/lib/audio.ts`. `PlayerTests` runs `Player` against a stubbed ABS API (resume, open at a chapter, switch books).

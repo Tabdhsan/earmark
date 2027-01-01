@@ -2,45 +2,57 @@ import SwiftUI
 
 struct PlayerView: View {
     @EnvironmentObject var player: Player
-    @Environment(\.dismiss) private var dismiss
+    /// Set when the player covers the screen instead of being a sheet: it then closes itself.
+    var onClose: (() -> Void)?
     /// A drag on the chapter slider. It keeps its chapter, even if playback runs into the next one meanwhile.
     @State private var chapterScrub: (index: Int, position: Double)?
     @State private var bookScrub: Double?
     @State private var showChapters = false
     @State private var showSettings = false
 
+    private let handleTop: CGFloat = 8, handleHeight: CGFloat = 5, handleGap: CGFloat = 18
+
     private let rates: [Float] = [0.75, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
     var body: some View {
         if let book = player.item {
             GeometryReader { g in
-                let wide = g.size.width > 600 && g.size.width > g.size.height
-                VStack(spacing: 18) {
-                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: 5).padding(.top, 8)
-                    if wide {
-                        // Unfolded / landscape: cover on the left, controls on the right.
-                        HStack(alignment: .center, spacing: 32) {
-                            Cover(id: book.id).frame(maxWidth: min(g.size.height * 0.7, g.size.width * 0.4))
-                                .shadow(radius: 16, y: 8)
-                            // Scrolls only when the controls don't fit (a phone in landscape).
-                            ViewThatFits(in: .vertical) {
-                                wideControls(book)
-                                ScrollView { wideControls(book) }
-                            }
-                            .frame(maxWidth: 520)
+                let arrangement = WideLayout.player(in: g.size, hasChapters: !player.chapters.isEmpty)
+                VStack(spacing: handleGap) {
+                    Capsule().fill(.secondary.opacity(0.4)).frame(width: 40, height: handleHeight).padding(.top, handleTop)
+                    switch arrangement {
+                    case .stacked:
+                        column(book, spacing: 18, chapterButton: true).padding(.horizontal, 24)
+                    case .coverBeside:
+                        coverBeside(book, in: g.size, spacing: 18, chapterButton: true)
+                    case .chaptersBeside:
+                        HStack(spacing: WideLayout.gap) {
+                            column(book, spacing: 14, chapterButton: false).padding(.leading, 24)
+                                .frame(width: g.leftHalf)
+                            ChapterPanel().padding(.trailing, 16)
                         }
-                        .frame(maxHeight: .infinity)
-                    } else {
-                        Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
-                        titles(book)
-                        controls
-                        // Lowest priority, so the cover gets the free height before the spacer does.
-                        Spacer(minLength: 0).layoutPriority(-1)
+                        .padding(.bottom, 16)
+                    case .chaptersBelow:
+                        // The top half also holds the drag handle.
+                        let top = max(0, g.topHalf - handleTop - handleHeight - handleGap)
+                        VStack(spacing: WideLayout.gap) {
+                            // Tighter than elsewhere, so the controls fit in half the height.
+                            coverBeside(book, in: CGSize(width: g.size.width, height: top), spacing: 10, chapterButton: false)
+                                .frame(height: top)
+                            ChapterPanel().padding(.horizontal, 16)
+                        }
+                        .padding(.bottom, 16)
                     }
                 }
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .top) { if let onClose { closeStrip(onClose) } }
+                .onChange(of: arrangement) { _, new in
+                    // Turning the phone swaps the controls: drop a half-done drag, and close the chapter
+                    // sheet if the list is on screen now.
+                    chapterScrub = nil
+                    if new.showsChapters { showChapters = false }
+                }
             }
-            .padding(.horizontal, 24)
             .sheet(isPresented: $showChapters) { ChapterList() }
             .sheet(isPresented: $showSettings) { SkipSettings().presentationDetents([.medium]) }
             .alert("Playback problem", isPresented: Binding(get: { player.error != nil }, set: { if !$0 { player.error = nil } })) {
@@ -51,13 +63,55 @@ struct PlayerView: View {
         }
     }
 
-    private func wideControls(_ book: AbsLibraryItem) -> some View {
-        VStack(spacing: 18) { titles(book); controls }
+    /// Closes the player with a button or a swipe down on the top strip, which a sheet does by itself.
+    private func closeStrip(_ onClose: @escaping () -> Void) -> some View {
+        Color.clear.frame(height: 44).contentShape(Rectangle())
+            .gesture(DragGesture().onEnded { if $0.translation.height > 60 { onClose() } })
+            .overlay(alignment: .leading) {
+                Button(action: onClose) {
+                    Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close player")
+                .padding(.leading, 12)
+            }
     }
 
-    private func titles(_ book: AbsLibraryItem) -> some View {
+    /// Everything in one column.
+    private func column(_ book: AbsLibraryItem, spacing: CGFloat, chapterButton: Bool) -> some View {
+        VStack(spacing: spacing) {
+            Cover(id: book.id).frame(maxWidth: 300).shadow(radius: 16, y: 8).padding(.top, 8)
+            titles(book, chapterButton: chapterButton)
+            controls(chapterButton: chapterButton)
+            // Lowest priority, so the cover gets the free height before the spacer does.
+            Spacer(minLength: 0).layoutPriority(-1)
+        }
+    }
+
+    /// Cover on the left, controls on the right.
+    private func coverBeside(_ book: AbsLibraryItem, in size: CGSize, spacing: CGFloat, chapterButton: Bool) -> some View {
+        let stack = VStack(spacing: spacing) {
+            titles(book, chapterButton: chapterButton)
+            controls(chapterButton: chapterButton)
+        }
+        return HStack(alignment: .center, spacing: 32) {
+            Cover(id: book.id).frame(maxWidth: min(size.height * 0.7, size.width * 0.36))
+                .shadow(radius: 16, y: 8)
+            // Scrolls only when the controls don't fit (a phone in landscape).
+            ViewThatFits(in: .vertical) {
+                stack
+                ScrollView { stack }
+            }
+            .frame(maxWidth: 520)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxHeight: .infinity)
+    }
+
+    /// `chapterButton` is off when the chapter list is already on screen.
+    private func titles(_ book: AbsLibraryItem, chapterButton: Bool) -> some View {
         VStack(spacing: 4) {
-            if let chapter = shownChapter {
+            if let chapter = shownChapter, chapterButton {
                 Button { openChapters() } label: {
                     HStack(spacing: 6) {
                         Text(chapter.title).lineLimit(1)
@@ -68,18 +122,18 @@ struct PlayerView: View {
                 .foregroundStyle(.primary)
                 .accessibilityHint("Shows all chapters")
             } else {
-                Text(book.title).font(.headline).lineLimit(1)
+                Text(shownChapter?.title ?? book.title).font(.headline).lineLimit(1)
             }
             Text(book.title + (book.author.isEmpty ? "" : " · \(book.author)"))
                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 
-    @ViewBuilder private var controls: some View {
+    @ViewBuilder private func controls(chapterButton: Bool) -> some View {
         scrubbers
         transport
         VolumeRow().padding(.horizontal, 4)
-        bottomBar
+        bottomBar(chapterButton: chapterButton)
     }
 
     // MARK: Scrubbing
@@ -169,7 +223,7 @@ struct PlayerView: View {
         return Image(systemName: name).font(.title)
     }
 
-    private var bottomBar: some View {
+    private func bottomBar(chapterButton: Bool) -> some View {
         HStack {
             Menu {
                 ForEach(rates, id: \.self) { r in
@@ -178,7 +232,7 @@ struct PlayerView: View {
                     }
                 }
             } label: { pill(rateLabel(player.rate), "speedometer") }
-            Spacer()
+            Spacer(minLength: 4)
             Menu {
                 Button("Off") { Haptics.tick(); player.setSleep(.off) }
                 Button("End of chapter") { Haptics.tick(); player.setSleep(.endOfChapter) }
@@ -186,9 +240,11 @@ struct PlayerView: View {
                     Button("\(m) minutes") { Haptics.tick(); player.setSleep(.timer(endsAt: Date().addingTimeInterval(Double(m) * 60))) }
                 }
             } label: { pill(sleepLabel, "moon.zzz") }
-            Spacer()
-            Button { openChapters() } label: { pill("Chapters", "list.bullet") }.disabled(player.chapters.isEmpty)
-            Spacer()
+            Spacer(minLength: 4)
+            if chapterButton {
+                Button { openChapters() } label: { pill("Chapters", "list.bullet") }.disabled(player.chapters.isEmpty)
+                Spacer(minLength: 4)
+            }
             Button { showSettings = true } label: { Image(systemName: "gearshape") }
         }
         .font(.subheadline)
@@ -208,7 +264,7 @@ struct PlayerView: View {
     }
 
     private func pill(_ text: String, _ icon: String) -> some View {
-        Label(text, systemImage: icon).padding(.horizontal, 10).padding(.vertical, 6)
+        Label(text, systemImage: icon).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 10).padding(.vertical, 6)
             .background(.secondary.opacity(0.12), in: Capsule())
     }
 }

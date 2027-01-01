@@ -77,6 +77,8 @@ enum BookMath {
         return min(max(0, start + dragged / width * total), total)
     }
 
+    static func chapterCount(_ n: Int) -> String { n == 1 ? "1 chapter" : "\(n) chapters" }
+
     static func format(_ seconds: Double) -> String {
         guard seconds.isFinite else { return "0:00" }
         let s = Int(max(0, seconds))
