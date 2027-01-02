@@ -30,7 +30,7 @@ jobs:
       - name: Test
         run: |
           SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
-          xcodebuild test -project Earmark.xcodeproj -scheme Earmark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO | tail -40
+          xcodebuild test -project Earmark.xcodeproj -scheme Earmark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO | grep -E "PROBE|error:|Test Case .*(passed|failed)|Executed|BUILD|TEST"
           exit ${PIPESTATUS[0]}
 
   testflight:

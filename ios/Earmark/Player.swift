@@ -33,27 +33,25 @@ final class Player: ObservableObject {
     var currentChapter: AbsChapter? { chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil }
 
     /// The audio file loaded right now, if any.
-    var streamURL: URL? { (player.currentItem?.asset as? AVURLAsset)?.url }
+    var streamURL: URL? { engine.url }
 
-    private let player = AVPlayer()
+    private let engine: AudioEngine
     private var trackIndex = 0
     /// Counts seeks; `seeking` stays on until the latest one lands, so ticks can't report the old position.
     private var seekCount = 0
     private var seeking = false
-    private var timeObserver: Any?
-    private var endObserver: NSObjectProtocol?
     private var lastSaved = Date.distantPast
     private var artwork: MPMediaItemArtwork?
     private weak var api: API?
 
-    init() {
-        player.automaticallyWaitsToMinimizeStalling = true
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { self?.tick(t.seconds) }
-        }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] n in
-            MainActor.assumeIsolated { self?.trackEnded(n.object as? AVPlayerItem) }
-        }
+    /// Waits before each attempt to load a broken file again.
+    private let retryDelays: [Double]
+
+    init(engine: AudioEngine? = nil, retryDelays: [Double] = [0, 1, 2, 5, 10, 20]) {
+        self.engine = engine ?? AVPlayerEngine()
+        self.retryDelays = retryDelays
+        self.engine.onTick = { [weak self] in self?.tick() }
+        self.engine.onEnd = { [weak self] in self?.trackEnded() }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated { self?.interrupted(n) }
         }
@@ -76,9 +74,9 @@ final class Player: ObservableObject {
             let saved = await api.progress(full.id)
             if let old = item, old.id != full.id { await saveNow() }
             // From here to seek() nothing awaits, so the old book's audio and position can't mix with the new book.
-            player.pause()
+            engine.pause()
             playing = false
-            player.replaceCurrentItem(with: nil)
+            engine.load(nil)
             item = full
             tracks = BookMath.buildTracks(files)
             duration = BookMath.totalDuration(tracks)
@@ -96,13 +94,13 @@ final class Player: ObservableObject {
 
     func play() {
         guard item != nil else { return }
-        player.playImmediately(atRate: rate)
+        engine.play(rate: rate)
         playing = true
         updateNowPlaying()
     }
 
     func pause() {
-        player.pause()
+        engine.pause()
         playing = false
         updateNowPlaying()
         Task { await saveNow() }
@@ -115,18 +113,18 @@ final class Player: ObservableObject {
     func seek(to global: Double) {
         guard !tracks.isEmpty else { return }
         let loc = BookMath.locate(tracks, global)
-        if loc.trackIndex != trackIndex || player.currentItem == nil {
+        if loc.trackIndex != trackIndex || engine.status == .empty {
             load(track: loc.trackIndex)
         }
         seekCount += 1
         seeking = true
         let thisSeek = seekCount
-        player.seek(to: CMTime(seconds: loc.localTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            Task { @MainActor in if self?.seekCount == thisSeek { self?.seeking = false } }
+        engine.seek(to: loc.localTime) { [weak self] _ in
+            if self?.seekCount == thisSeek { self?.seeking = false }
         }
         position = BookMath.toGlobal(tracks, loc.trackIndex, loc.localTime)
         chapterIndex = BookMath.chapterIndex(chapters, position)
-        if playing { player.rate = rate }
+        if playing { engine.setRate(rate) }
         updateNowPlaying()
     }
 
@@ -143,7 +141,7 @@ final class Player: ObservableObject {
 
     func setRate(_ r: Float) {
         rate = r
-        if playing { player.rate = r }
+        if playing { engine.setRate(r) }
         if let id = item?.id { UserDefaults.standard.set(r, forKey: "earmark.rate.\(id)") }
         updateNowPlaying()
     }
@@ -155,11 +153,12 @@ final class Player: ObservableObject {
     private func load(track i: Int) {
         guard let item, let api, tracks.indices.contains(i), let url = api.streamURL(item: item.id, ino: tracks[i].ino) else { return }
         trackIndex = i
-        player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        engine.load(url)
     }
 
-    private func tick(_ local: Double) {
-        guard item != nil, !seeking, local.isFinite, player.currentItem != nil else { return }
+    private func tick() {
+        let local = engine.time
+        guard item != nil, !seeking, local.isFinite, engine.status != .empty else { return }
         position = BookMath.toGlobal(tracks, trackIndex, local)
         let newChapter = BookMath.chapterIndex(chapters, position)
         if newChapter != chapterIndex {
@@ -172,11 +171,10 @@ final class Player: ObservableObject {
         if playing, Date().timeIntervalSince(lastSaved) > 15 { Task { await saveNow() } }
     }
 
-    private func trackEnded(_ ended: AVPlayerItem?) {
-        guard ended === player.currentItem else { return }
+    private func trackEnded() {
         if trackIndex + 1 < tracks.count {
             load(track: trackIndex + 1)
-            if playing { player.playImmediately(atRate: rate) }
+            if playing { engine.play(rate: rate) }
         } else {
             playing = false
             position = duration
