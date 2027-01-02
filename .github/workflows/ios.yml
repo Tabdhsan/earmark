@@ -20,20 +20,9 @@ jobs:
     name: Build and test (simulator)
     runs-on: xcode-27
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { player: [e702b12, HEAD] } }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - run: git checkout ${{ (matrix.player == 'HEAD' || startsWith(matrix.player, 'mutant')) && github.event.pull_request.head.sha || matrix.player }} -- Earmark
-      - if: matrix.player == 'mutant1'
-        run: |
-          sed -i '' -e '/if engine.duration.isFinite/d' -e 's/if sleep == .endOfChapter, finished/if false, finished/' -e '/atEnd = true/d' -e 's/interrupted ? !inPlace/interrupted ? true/' Earmark/Player.swift
-          git diff --stat HEAD; git diff HEAD | grep '^[-+]'
-      - if: matrix.player == 'mutant2'
-        run: |
-          sed -i '' -e 's/localTime: max(0, g - t.startOffset)/localTime: max(0, g - t.startOffset) + 5/' Earmark/BookMath.swift
-          git diff HEAD | grep '^[-+]'
       - name: Use the newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
       - name: Generate project
@@ -41,7 +30,7 @@ jobs:
       - name: Test
         run: |
           SIM=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
-          xcodebuild test -project Earmark.xcodeproj -scheme Earmark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO | grep --line-buffered -E "PROBE|error:|Test Case |Executed|BUILD|TEST"
+          xcodebuild test -project Earmark.xcodeproj -scheme Earmark -destination "id=$SIM" CODE_SIGNING_ALLOWED=NO | tail -40
           exit ${PIPESTATUS[0]}
 
   testflight:
