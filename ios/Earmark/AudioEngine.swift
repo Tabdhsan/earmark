@@ -15,7 +15,7 @@ protocol AudioEngine: AnyObject {
 
     var url: URL? { get }
     var status: AudioStatus { get }
-    /// Seconds into the loaded file. A failed file reports 0.
+    /// Seconds into the loaded file. Means nothing once the file failed.
     var time: Double { get }
     /// Length of the loaded file, NaN until it's known.
     var duration: Double { get }

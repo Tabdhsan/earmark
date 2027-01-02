@@ -194,6 +194,7 @@ final class PlaybackRecoveryTests: XCTestCase {
         endInterruption(shouldResume: true)
         await pass()
         engine.finishLoading()
+        await assertStillInChapter38()
         engine.time = 1356
         engine.onTick?()
         engine.onEnd?()
@@ -335,7 +336,7 @@ final class PlaybackRecoveryTests: XCTestCase {
     private func pass(_ seconds: Double = 0.03) async { try? await Task.sleep(for: .seconds(seconds)) }
 }
 
-/// Behaves like AVPlayer with a stream: a broken file reports time 0 and seeks on it don't land.
+/// Breaks the way PLA-901 describes: the file is back at 0 and seeks on it don't land.
 @MainActor
 private final class FakeEngine: AudioEngine {
     var onTick: (() -> Void)?

@@ -213,7 +213,8 @@ final class Player: ObservableObject {
     }
 
     // MARK: Recovery
-    // A broken file reports time 0 and ignores seeks, which looks like a jump to its start (PLA-901).
+    // After an interruption the file can be dead, or back at 0 while seeks don't land. Believing its time
+    // put the book back at the start of the file, which is the start of a chapter (PLA-901).
     // So `position` is the truth: the file follows it, and may only move it forward.
 
     /// The file is earlier than `position` without anyone having asked for that.
