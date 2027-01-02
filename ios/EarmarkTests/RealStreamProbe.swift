@@ -12,20 +12,21 @@ final class RealStreamProbe: XCTestCase {
         let api = API(server: URL(string: "http://127.0.0.1:\(server.port)")!, token: "t")
         let engine = AVPlayerEngine()
         let player = Player(engine: engine)
-        func log(_ s: String) { print("PROBE \(s): status=\(engine.status) fileTime=\(engine.time) position=\(player.position) playing=\(player.playing) saves=\(server.saves) error=\(player.error ?? "-")") }
+        func log(_ s: String) { print("PROBE \(s): status=\(engine.status) fileTime=\(engine.time) position=\(player.position) playing=\(player.playing) saves=\(server.saves.map { $0.components(separatedBy: "currentTime\":").last!.prefix(7) }) error=\(player.error ?? "-")") }
         func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
         func post(_ t: AVAudioSession.InterruptionType, _ o: UInt) {
             NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: t.rawValue, AVAudioSessionInterruptionOptionKey: o])
         }
-        await player.open(try await api.item("x"), api: api, at: 1600)
-        await wait(6); log("playing, file 2 starts at 1000")
+        await player.open(try await api.item("x"), api: api, at: 600)
+        await wait(4); log("1 playing file 1")
         server.broken = true
-        player.seek(to: 2200); await wait(8); log("stream broken, scrubbed to 2200")
-        post(.began, 0); await wait(1); log("interruption began")
+        player.seek(to: 1600); await wait(1); log("2 server broken, sought to 1600 in file 2 (starts at 1000)")
+        player.seek(to: 1700); await wait(1); log("3 scrubbed to 1700")
+        post(.began, 0); await wait(1); log("4 interruption began")
         server.broken = false
-        post(.ended, 1); await wait(6); log("server fine again, interruption ended")
-        player.seek(to: 2100); await wait(4); log("scrubbed to 2100")
-        await player.saveNow(); log("saved")
+        post(.ended, 1); await wait(6); log("5 server fine, interruption ended")
+        player.seek(to: 1800); await wait(4); log("6 scrubbed to 1800")
+        await player.saveNow(); log("7 saved")
         player.pause()
     }
 }
