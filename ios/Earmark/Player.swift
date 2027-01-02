@@ -33,29 +33,42 @@ final class Player: ObservableObject {
     var currentChapter: AbsChapter? { chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil }
 
     /// The audio file loaded right now, if any.
-    var streamURL: URL? { (player.currentItem?.asset as? AVURLAsset)?.url }
+    var streamURL: URL? { engine.url }
 
-    private let player = AVPlayer()
+    private let engine: AudioEngine
     private var trackIndex = 0
     /// Counts seeks; `seeking` stays on until the latest one lands, so ticks can't report the old position.
     private var seekCount = 0
     private var seeking = false
-    private var timeObserver: Any?
-    private var endObserver: NSObjectProtocol?
+    /// iOS took the audio away (a notification, a call). The position stays put until play or the interruption's end.
+    private var interrupted = false
+    /// A broken file is being loaded again. Nothing is saved until it's back at `position`.
+    private var recovering = false
+    private var recoveries = 0
+    private var recoveredAt = 0.0
+    private var retry: Task<Void, Never>?
+    /// Keeps iOS from suspending the app between attempts on a locked phone, when no audio plays.
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    /// The book played to its end. Later saves must not mark it unfinished.
+    private var atEnd = false
+    private var saveCount = 0
+    private var lastSave: Task<Void, Never>?
     private var lastSaved = Date.distantPast
     private var artwork: MPMediaItemArtwork?
     private weak var api: API?
 
-    init() {
-        player.automaticallyWaitsToMinimizeStalling = true
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { self?.tick(t.seconds) }
-        }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] n in
-            MainActor.assumeIsolated { self?.trackEnded(n.object as? AVPlayerItem) }
-        }
+    /// Waits before each attempt to load a broken file again.
+    private let retryDelays: [Double]
+
+    init(engine: AudioEngine? = nil, retryDelays: [Double] = [0, 1, 2, 5, 10]) {
+        self.engine = engine ?? AVPlayerEngine()
+        self.retryDelays = retryDelays
+        self.engine.onTick = { [weak self] in self?.tick() }
+        self.engine.onEnd = { [weak self] in self?.trackEnded() }
+        self.engine.onReady = { [weak self] in self?.fileReady() }
+        self.engine.onFail = { [weak self] in self?.fileFailed() }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
-            MainActor.assumeIsolated { self?.interrupted(n) }
+            MainActor.assumeIsolated { self?.interruptionChanged(n) }
         }
         setupRemoteCommands()
     }
@@ -74,20 +87,28 @@ final class Player: ObservableObject {
             let files = full.media.audioFiles ?? []
             guard !files.isEmpty else { error = "This book has no audio files."; return }
             let saved = await api.progress(full.id)
+            resetRecovery()
             if let old = item, old.id != full.id { await saveNow() }
             // From here to seek() nothing awaits, so the old book's audio and position can't mix with the new book.
-            player.pause()
+            resetRecovery()
+            interrupted = false
+            engine.pause()
             playing = false
-            player.replaceCurrentItem(with: nil)
+            engine.load(nil)
             item = full
             tracks = BookMath.buildTracks(files)
             duration = BookMath.totalDuration(tracks)
             rate = UserDefaults.standard.object(forKey: "earmark.rate.\(full.id)") as? Float ?? 1
             let resume = (saved?.isFinished ?? false) ? 0 : (saved?.currentTime ?? 0)
+            let loc = BookMath.locate(tracks, start ?? resume)
+            // Before anything can throw: play and saves must never pair this book with the old position.
+            position = BookMath.toGlobal(tracks, loc.trackIndex, loc.localTime)
+            chapterIndex = BookMath.chapterIndex(chapters, position)
+            atEnd = false
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
             try AVAudioSession.sharedInstance().setActive(true)
             loadArtwork(api.coverURL(full.id))
-            seek(to: start ?? resume)
+            seek(to: position)
             play()
         } catch {
             self.error = error.localizedDescription
@@ -96,13 +117,22 @@ final class Player: ObservableObject {
 
     func play() {
         guard item != nil else { return }
-        player.playImmediately(atRate: rate)
         playing = true
+        atEnd = false
+        let broken = interrupted ? !inPlace : engine.status == .failed || engine.status == .empty || lostPlace
+        if interrupted { activateSession() }
+        interrupted = false
+        if broken {
+            resetRecovery()
+            recover()
+        } else {
+            engine.play(rate: rate)
+        }
         updateNowPlaying()
     }
 
     func pause() {
-        player.pause()
+        engine.pause()
         playing = false
         updateNowPlaying()
         Task { await saveNow() }
@@ -114,19 +144,16 @@ final class Player: ObservableObject {
 
     func seek(to global: Double) {
         guard !tracks.isEmpty else { return }
+        resetRecovery()
+        atEnd = false
         let loc = BookMath.locate(tracks, global)
-        if loc.trackIndex != trackIndex || player.currentItem == nil {
+        if loc.trackIndex != trackIndex || engine.status == .empty || engine.status == .failed {
             load(track: loc.trackIndex)
-        }
-        seekCount += 1
-        seeking = true
-        let thisSeek = seekCount
-        player.seek(to: CMTime(seconds: loc.localTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            Task { @MainActor in if self?.seekCount == thisSeek { self?.seeking = false } }
         }
         position = BookMath.toGlobal(tracks, loc.trackIndex, loc.localTime)
         chapterIndex = BookMath.chapterIndex(chapters, position)
-        if playing { player.rate = rate }
+        seekFile()
+        if playing { engine.setRate(rate) }
         updateNowPlaying()
     }
 
@@ -143,7 +170,7 @@ final class Player: ObservableObject {
 
     func setRate(_ r: Float) {
         rate = r
-        if playing { player.rate = r }
+        if playing { engine.setRate(r) }
         if let id = item?.id { UserDefaults.standard.set(r, forKey: "earmark.rate.\(id)") }
         updateNowPlaying()
     }
@@ -155,48 +182,208 @@ final class Player: ObservableObject {
     private func load(track i: Int) {
         guard let item, let api, tracks.indices.contains(i), let url = api.streamURL(item: item.id, ino: tracks[i].ino) else { return }
         trackIndex = i
-        player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        // A seek in the old file is over.
+        seekCount += 1
+        seeking = false
+        engine.load(url)
     }
 
-    private func tick(_ local: Double) {
-        guard item != nil, !seeking, local.isFinite, player.currentItem != nil else { return }
-        position = BookMath.toGlobal(tracks, trackIndex, local)
-        let newChapter = BookMath.chapterIndex(chapters, position)
-        if newChapter != chapterIndex {
-            let finished = chapterIndex
-            chapterIndex = newChapter
-            if sleep == .endOfChapter, finished >= 0, playing { sleep = .off; pause() }
-            updateNowPlaying()
+    /// Seeks the loaded file to `position`.
+    private func seekFile() {
+        guard tracks.indices.contains(trackIndex) else { return }
+        seekCount += 1
+        seeking = true
+        let thisSeek = seekCount, early = engine.status != .ready
+        engine.seek(to: position - tracks[trackIndex].startOffset) { [weak self] landed in
+            guard let self, self.seekCount == thisSeek else { return }
+            if early, !landed { return } // fileReady seeks again.
+            self.seekDone(landed)
         }
+    }
+
+    private func seekDone(_ landed: Bool) {
+        // While the file loads, fileReady seeks again. A failed one goes through fileFailed.
+        guard engine.status == .ready else { return }
+        if landed, !lostPlace {
+            seeking = false
+            if recovering { endRecovery() }
+        } else if !interrupted { // Otherwise play or the interruption's end sorts it out.
+            recover()
+        }
+    }
+
+    // MARK: Recovery
+    // After an interruption the file can be dead, or back at 0 while seeks don't land. Believing its time
+    // put the book back at the start of the file, which is the start of a chapter (PLA-901).
+    // So `position` is the truth: the file follows it, and may only move it forward.
+
+    /// The file is earlier than `position` without anyone having asked for that.
+    private var lostPlace: Bool {
+        guard engine.status == .ready, tracks.indices.contains(trackIndex) else { return false }
+        var expected = position - tracks[trackIndex].startOffset
+        // The server's length can be a bit longer than the real file.
+        if engine.duration.isFinite { expected = min(expected, engine.duration) }
+        return engine.time < expected - 1
+    }
+
+    private var inPlace: Bool { engine.status == .ready && !seeking && !lostPlace }
+
+    private func fileReady() {
+        if seeking { seekFile() } else if recovering { endRecovery() }
+    }
+
+    private func fileFailed() {
+        guard retry == nil, !interrupted else { return } // Already on it, or it waits for the interruption's end.
+        if playing { recover() } else if recovering { endRecovery() }
+    }
+
+    /// Loads the file again at `position`, waiting a bit longer each time. Gives up after the last delay.
+    private func recover() {
+        guard item != nil, !tracks.isEmpty else { return }
+        guard recoveries < retryDelays.count else {
+            engine.pause()
+            seekCount += 1
+            seeking = false
+            engine.load(nil)
+            playing = false
+            error = "Playback stopped because the audio couldn't be loaded. Press play to try again."
+            endRecovery()
+            return
+        }
+        recovering = true
+        recoveredAt = position
+        let delay = retryDelays[recoveries]
+        recoveries += 1
+        engine.pause() // It may be playing from the wrong place.
+        beginBackgroundTask()
+        updateNowPlaying()
+        guard delay > 0 else { return reload() }
+        retry?.cancel()
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.retry = nil
+            self?.reload()
+        }
+    }
+
+    private func reload() {
+        load(track: BookMath.locate(tracks, position).trackIndex)
+        seekFile()
+        if playing {
+            activateSession()
+            engine.play(rate: rate)
+        }
+    }
+
+    private func endRecovery() {
+        recovering = false
+        endBackgroundTask()
+        updateNowPlaying()
+        // Pausing during the recovery didn't save. While playing, the next tick does.
+        if !playing { Task { await saveNow() } }
+    }
+
+    private func resetRecovery() {
+        retry?.cancel()
+        retry = nil
+        recovering = false
+        recoveries = 0
+        endBackgroundTask()
+    }
+
+    private func beginBackgroundTask() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    private func activateSession() { try? AVAudioSession.sharedInstance().setActive(true) }
+
+    private func tick() {
+        guard item != nil, !seeking, !interrupted, !recovering, engine.status == .ready, engine.time.isFinite else { return }
+        if lostPlace {
+            if playing { recover() }
+            return
+        }
+        move(to: BookMath.toGlobal(tracks, trackIndex, engine.time))
+        // Only real progress earns new attempts, or a file that always breaks at the same spot would retry forever.
+        if recoveries > 0, position > recoveredAt + 10 { recoveries = 0 }
         if case .timer(let end) = sleep, Date() >= end { sleep = .off; pause() }
         if playing, Date().timeIntervalSince(lastSaved) > 15 { Task { await saveNow() } }
     }
 
-    private func trackEnded(_ ended: AVPlayerItem?) {
-        guard ended === player.currentItem else { return }
+    /// Playback reached `global` by itself.
+    private func move(to global: Double) {
+        position = global
+        let newChapter = BookMath.chapterIndex(chapters, position)
+        guard newChapter != chapterIndex else { return }
+        let finished = chapterIndex
+        chapterIndex = newChapter
+        if sleep == .endOfChapter, finished >= 0, playing { sleep = .off; pause() }
+        updateNowPlaying()
+    }
+
+    private func trackEnded() {
         if trackIndex + 1 < tracks.count {
             load(track: trackIndex + 1)
-            if playing { player.playImmediately(atRate: rate) }
+            move(to: tracks[trackIndex].startOffset)
+            if playing { engine.play(rate: rate) }
         } else {
             playing = false
             position = duration
-            Task { await saveNow(finished: true) }
+            atEnd = true
+            Task { await saveNow() }
             updateNowPlaying()
         }
     }
 
-    private func interrupted(_ n: Notification) {
+    private func interruptionChanged(_ n: Notification) {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-        if type == .began { playing = false; updateNowPlaying() }
-        else if let o = n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
-                AVAudioSession.InterruptionOptions(rawValue: o).contains(.shouldResume) { play() }
+        if type == .began {
+            // The last tick can be half a second old.
+            if item != nil, !interrupted, !recovering, inPlace, engine.time.isFinite {
+                position = BookMath.toGlobal(tracks, trackIndex, engine.time)
+            }
+            interrupted = true
+            resetRecovery()
+            engine.pause()
+            playing = false
+            updateNowPlaying()
+        } else {
+            interrupted = true // So play checks the file even if the start of the interruption never came.
+            let o = n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            if AVAudioSession.InterruptionOptions(rawValue: o).contains(.shouldResume) { return play() }
+            interrupted = false
+            if !inPlace {
+                resetRecovery()
+                recover()
+            }
+        }
     }
 
-    func saveNow(finished: Bool = false) async {
-        guard let item, let api, duration > 0 else { return }
+    /// Saves go out one at a time, so a slow old one can't land on top of a newer one.
+    func saveNow() async {
+        guard let item, let api, duration > 0, !recovering || atEnd else { return }
         lastSaved = Date()
-        await api.saveProgress(item.id, current: position, duration: duration, finished: finished)
+        saveCount += 1
+        let n = saveCount, finished = atEnd, previous = lastSave, current = self.position, total = self.duration
+        let save = Task {
+            await previous?.value
+            // Something newer is waiting already. The end of a book and the last save of another book still count.
+            guard n == saveCount || finished || self.item?.id != item.id else { return }
+            await api.saveProgress(item.id, current: current, duration: total, finished: finished)
+        }
+        lastSave = save
+        await save.value
     }
 
     // MARK: Lock screen / Control Center
@@ -232,7 +419,7 @@ final class Player: ObservableObject {
             MPMediaItemPropertyArtist: item.author,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? Double(rate) : 0,
+            MPNowPlayingInfoPropertyPlaybackRate: playing && !recovering ? Double(rate) : 0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
