@@ -47,6 +47,10 @@ final class Player: ObservableObject {
     private var recoveries = 0
     private var recoveredAt = 0.0
     private var retry: Task<Void, Never>?
+    /// Keeps iOS from suspending the app between attempts on a locked phone, when no audio plays.
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
+    /// The book played to its end. Later saves must not mark it unfinished.
+    private var atEnd = false
     private var saveCount = 0
     private var lastSave: Task<Void, Never>?
     private var lastSaved = Date.distantPast
@@ -56,7 +60,7 @@ final class Player: ObservableObject {
     /// Waits before each attempt to load a broken file again.
     private let retryDelays: [Double]
 
-    init(engine: AudioEngine? = nil, retryDelays: [Double] = [0, 1, 2, 5, 10, 20]) {
+    init(engine: AudioEngine? = nil, retryDelays: [Double] = [0, 1, 2, 5, 10]) {
         self.engine = engine ?? AVPlayerEngine()
         self.retryDelays = retryDelays
         self.engine.onTick = { [weak self] in self?.tick() }
@@ -96,10 +100,15 @@ final class Player: ObservableObject {
             duration = BookMath.totalDuration(tracks)
             rate = UserDefaults.standard.object(forKey: "earmark.rate.\(full.id)") as? Float ?? 1
             let resume = (saved?.isFinished ?? false) ? 0 : (saved?.currentTime ?? 0)
+            let loc = BookMath.locate(tracks, start ?? resume)
+            // Before anything can throw: play and saves must never pair this book with the old position.
+            position = BookMath.toGlobal(tracks, loc.trackIndex, loc.localTime)
+            chapterIndex = BookMath.chapterIndex(chapters, position)
+            atEnd = false
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
             try AVAudioSession.sharedInstance().setActive(true)
             loadArtwork(api.coverURL(full.id))
-            seek(to: start ?? resume)
+            seek(to: position)
             play()
         } catch {
             self.error = error.localizedDescription
@@ -109,6 +118,7 @@ final class Player: ObservableObject {
     func play() {
         guard item != nil else { return }
         playing = true
+        atEnd = false
         let broken = interrupted ? !inPlace : engine.status == .failed || engine.status == .empty || lostPlace
         if interrupted { activateSession() }
         interrupted = false
@@ -135,6 +145,7 @@ final class Player: ObservableObject {
     func seek(to global: Double) {
         guard !tracks.isEmpty else { return }
         resetRecovery()
+        atEnd = false
         let loc = BookMath.locate(tracks, global)
         if loc.trackIndex != trackIndex || engine.status == .empty || engine.status == .failed {
             load(track: loc.trackIndex)
@@ -182,9 +193,10 @@ final class Player: ObservableObject {
         guard tracks.indices.contains(trackIndex) else { return }
         seekCount += 1
         seeking = true
-        let thisSeek = seekCount
+        let thisSeek = seekCount, early = engine.status != .ready
         engine.seek(to: position - tracks[trackIndex].startOffset) { [weak self] landed in
             guard let self, self.seekCount == thisSeek else { return }
+            if early, !landed { return } // fileReady seeks again.
             self.seekDone(landed)
         }
     }
@@ -235,13 +247,15 @@ final class Player: ObservableObject {
             playing = false
             error = "Playback stopped because the audio couldn't be loaded. Press play to try again."
             endRecovery()
-            updateNowPlaying()
             return
         }
         recovering = true
         recoveredAt = position
         let delay = retryDelays[recoveries]
         recoveries += 1
+        engine.pause() // It may be playing from the wrong place.
+        beginBackgroundTask()
+        updateNowPlaying()
         guard delay > 0 else { return reload() }
         retry?.cancel()
         retry = Task { [weak self] in
@@ -263,6 +277,8 @@ final class Player: ObservableObject {
 
     private func endRecovery() {
         recovering = false
+        endBackgroundTask()
+        updateNowPlaying()
         // Pausing during the recovery didn't save. While playing, the next tick does.
         if !playing { Task { await saveNow() } }
     }
@@ -272,6 +288,20 @@ final class Player: ObservableObject {
         retry = nil
         recovering = false
         recoveries = 0
+        endBackgroundTask()
+    }
+
+    private func beginBackgroundTask() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTask() }
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     private func activateSession() { try? AVAudioSession.sharedInstance().setActive(true) }
@@ -308,7 +338,8 @@ final class Player: ObservableObject {
         } else {
             playing = false
             position = duration
-            Task { await saveNow(finished: true) }
+            atEnd = true
+            Task { await saveNow() }
             updateNowPlaying()
         }
     }
@@ -339,11 +370,11 @@ final class Player: ObservableObject {
     }
 
     /// Saves go out one at a time, so a slow old one can't land on top of a newer one.
-    func saveNow(finished: Bool = false) async {
-        guard let item, let api, duration > 0, !recovering else { return }
+    func saveNow() async {
+        guard let item, let api, duration > 0, !recovering || atEnd else { return }
         lastSaved = Date()
         saveCount += 1
-        let n = saveCount, previous = lastSave, current = self.position, total = self.duration
+        let n = saveCount, finished = atEnd, previous = lastSave, current = self.position, total = self.duration
         let save = Task {
             await previous?.value
             // Something newer is waiting already. The end of a book and the last save of another book still count.
@@ -387,7 +418,7 @@ final class Player: ObservableObject {
             MPMediaItemPropertyArtist: item.author,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? Double(rate) : 0,
+            MPNowPlayingInfoPropertyPlaybackRate: playing && !recovering ? Double(rate) : 0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]

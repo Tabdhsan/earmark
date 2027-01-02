@@ -20,9 +20,12 @@ jobs:
     name: Build and test (simulator)
     runs-on: xcode-27
     timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { player: [e702b12, 5f8c8fc, HEAD] } }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: git checkout ${{ matrix.player == 'HEAD' && github.event.pull_request.head.sha || matrix.player }} -- Earmark
       - name: Use the newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
       - name: Generate project

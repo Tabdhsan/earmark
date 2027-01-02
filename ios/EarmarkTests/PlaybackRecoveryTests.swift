@@ -15,7 +15,10 @@ final class PlaybackRecoveryTests: XCTestCase {
     private let api = API(server: URL(string: "http://rpo.test")!, token: "t")
 
     override func setUp() async throws {
+        UserDefaults.standard.removeObject(forKey: "earmark.rate.rpo")
         StubRPO.saves = []
+        StubRPO.lastFinished = false
+        StubRPO.firstSaveDelay = 0
         StubRPO.savedPosition = midChapter38
         URLProtocol.registerClass(StubRPO.self)
         engine = FakeEngine()
@@ -26,6 +29,7 @@ final class PlaybackRecoveryTests: XCTestCase {
         player.pause()
         await pass(0.05)
         URLProtocol.unregisterClass(StubRPO.self)
+        UserDefaults.standard.removeObject(forKey: "earmark.rate.rpo")
     }
 
     // MARK: Interruptions
@@ -149,7 +153,72 @@ final class PlaybackRecoveryTests: XCTestCase {
         await assertStillInChapter38()
     }
 
+    func testTheWrongPlaceIsSilentWhileItWaitsForTheNextAttempt() async throws {
+        player = Player(engine: engine, retryDelays: [0, 60])
+        try await openAndPlay()
+        engine.breakStream()
+        await pass()
+        engine.finishLoading()
+        XCTAssertEqual(engine.rate, 1)
+        engine.time = 0
+        engine.onTick?()
+        XCTAssertEqual(engine.rate, 0)
+        XCTAssertEqual(player.position, midChapter38, accuracy: 1)
+    }
+
+    func testAFileThatDropsSeeksWhileLoadingStillResumesInPlace() async throws {
+        engine.dropsEarlySeeks = true
+        try await openAndPlay()
+        XCTAssertEqual(engine.loads, ["ino38"])
+        await assertStillInChapter38()
+    }
+
+    // The server's length can be longer than what the file really plays.
+    func testSeekingPastTheRealEndOfAFileIsNotAFailure() async throws {
+        try await openAndPlay()
+        let loads = engine.loads.count
+        engine.duration = 1350
+        player.seek(to: chapter39 - 1)
+        engine.onTick?()
+        XCTAssertEqual(engine.loads.count, loads)
+        XCTAssertEqual(player.position, chapter38 + 1350, accuracy: 0.01)
+    }
+
     // MARK: Track changes and resume
+
+    // The reported night: a notification in chapter 38, then the chapter plays to its end.
+    func testAfterAnInterruptionTheChapterStillEndsInTheNextOne() async throws {
+        try await openAndPlay()
+        interrupt()
+        engine.breakStream()
+        endInterruption(shouldResume: true)
+        await pass()
+        engine.finishLoading()
+        engine.time = 1356
+        engine.onTick?()
+        engine.onEnd?()
+        engine.finishLoading()
+        engine.time = 0.5
+        engine.onTick?()
+        await player.saveNow()
+        XCTAssertEqual(engine.loads.last, "ino39")
+        XCTAssertEqual(player.position, chapter39 + 0.5, accuracy: 0.01)
+        XCTAssertEqual(player.currentChapter?.title, "Chapter 39")
+        XCTAssertGreaterThanOrEqual(StubRPO.saves.min() ?? 0, midChapter38 - 1)
+    }
+
+    func testAnInterruptionAfterTheEndKeepsTheBookFinished() async throws {
+        StubRPO.savedPosition = bookEnd - 1
+        try await openAndPlay()
+        engine.onEnd?()
+        for _ in 0..<100 where !StubRPO.lastFinished { await pass() }
+        interrupt()
+        engine.breakStream()
+        endInterruption(shouldResume: false)
+        engine.finishLoading()
+        await player.saveNow()
+        XCTAssertTrue(StubRPO.lastFinished)
+    }
 
     func testTheEndOfAFileContinuesIntoTheNextOne() async throws {
         StubRPO.savedPosition = chapter39 - 1
@@ -201,7 +270,7 @@ final class PlaybackRecoveryTests: XCTestCase {
         StubRPO.savedPosition = bookEnd - 1
         try await openAndPlay()
         engine.onEnd?()
-        await pass()
+        for _ in 0..<100 where !StubRPO.lastFinished { await pass() }
         XCTAssertFalse(player.playing)
         XCTAssertEqual(player.position, bookEnd, accuracy: 0.01)
         XCTAssertEqual(StubRPO.saves.last ?? 0, bookEnd, accuracy: 0.01)
@@ -240,6 +309,7 @@ final class PlaybackRecoveryTests: XCTestCase {
         XCTAssertNil(player.error)
         engine.finishLoading()
         engine.onTick?()
+        await player.saveNow()
         await pass()
     }
 
@@ -275,7 +345,9 @@ private final class FakeEngine: AudioEngine {
     private(set) var url: URL?
     private(set) var status = AudioStatus.empty
     var time = 0.0
-    let duration = Double.nan
+    var duration = Double.nan
+    /// Seeks sent while the file loads are lost.
+    var dropsEarlySeeks = false
     private(set) var rate: Float = 0
     /// The ino of every file loaded so far.
     private(set) var loads: [String] = []
@@ -295,7 +367,7 @@ private final class FakeEngine: AudioEngine {
     func seek(to seconds: Double, done: @escaping @MainActor (Bool) -> Void) {
         drop()
         switch status {
-        case .ready: time = seconds; done(true)
+        case .ready: time = duration.isFinite ? min(seconds, duration) : seconds; done(true)
         case .loading: pending = (seconds, done)
         case .empty, .failed: done(false)
         }
@@ -304,7 +376,7 @@ private final class FakeEngine: AudioEngine {
     func finishLoading() {
         guard status == .loading else { return }
         status = .ready
-        if let p = pending { pending = nil; time = p.target; p.done(true) }
+        if dropsEarlySeeks { drop() } else if let p = pending { pending = nil; time = p.target; p.done(true) }
         onReady?()
     }
 

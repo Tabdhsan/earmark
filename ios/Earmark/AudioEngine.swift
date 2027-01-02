@@ -10,7 +10,7 @@ protocol AudioEngine: AnyObject {
     var onEnd: (() -> Void)? { get set }
     /// The loaded file became playable.
     var onReady: (() -> Void)? { get set }
-    /// The loaded file can't be played any further; `status` is `.failed`.
+    /// The loaded file can't be played any further.
     var onFail: (() -> Void)? { get set }
 
     var url: URL? { get }
@@ -57,10 +57,10 @@ final class AVPlayerEngine: AudioEngine {
                 self.onFail?()
             }
         }
-        // AVPlayer waits out a stall by itself, unless the item died with it.
+        // AVPlayer waits out a stall by itself, as long as the item is still good.
         center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated {
-                guard let self, self.isCurrent(n), self.status == .failed else { return }
+                guard let self, self.isCurrent(n), self.status != .ready else { return }
                 self.onFail?()
             }
         }
